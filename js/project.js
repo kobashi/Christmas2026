@@ -23,9 +23,46 @@
     fullscreen: true,
     hideCursor: true,
     guidesInShow: false,
+    // 複数台のプロジェクターで分けて投影するときのガイド（MadMapper で切り出す範囲の目安）
+    projectors: { count: 3, dir: 'h', overlap: 0.12, show: true },
+    // 建物の参考写真（編集画面にだけ重ねる下絵。4 隅を指定して正面に補正）
+    ref: { src: '', show: true, opacity: 0.5, corners: [[0, 0], [1, 0], [1, 1], [0, 1]] },
   });
 
-  HW.PROJECT_VERSION = 3;
+  HW.PROJECT_VERSION = 4;
+
+  // 3D 錯視のサンプルシーン（建物の角＝x 860 付近を想定。角の位置は「建物合わせ」で変更）
+  const illu = (type, x, y, scale = 1, params, sx) =>
+    Object.assign({ id: uid(), kind: 'prop', type, x, y, scale, flip: false, sound: true }, params ? { params } : {}, sx ? { sx } : {});
+  HW.illusionScenes = () => [
+    {
+      id: uid(),
+      name: '3D: プレゼントになる建物',
+      theme: 'black',
+      duration: 30,
+      enabled: true,
+      items: [
+        illu('illu_edges', 960, 1040, 1, { color: '#3df2ff', cols: 4, rows: 2, speed: 1 }, 3.2),
+        illu('illu_ribbon', 860, 420, 1, { color: '#ff4646', width: 90, shade: 0.7 }),
+        illu('illu_cube', 1300, 900, 1, { color: '#3dff6e', ribbon: '#ff4646', wall: '#a89070', period: 10 }),
+        { id: uid(), kind: 'char', type: 'elf', x: 300, y: 1040, scale: 1, flip: false, speed: 1, sound: true },
+        { id: uid(), kind: 'char', type: 'present', x: 1700, y: 1040, scale: 0.9, flip: true, speed: 1, sound: true },
+      ],
+    },
+    {
+      id: uid(),
+      name: '3D: 飛び出す壁',
+      theme: 'black',
+      duration: 30,
+      enabled: true,
+      items: [
+        illu('illu_panels', 440, 900, 1, { wall: '#a89070', rim: '#fff0d0', cols: 4, rows: 3, depth: 70, motion: 0 }, 1.2),
+        illu('illu_hole', 1130, 860, 1, { wall: '#a89070', rim: '#ffd84a', depth: 130, period: 12 }),
+        illu('illu_cube', 1500, 600, 0.9, { color: '#ff4646', ribbon: '#ffd84a', wall: '#a89070', period: 9 }),
+        { id: uid(), kind: 'char', type: 'fairy', x: 900, y: 260, scale: 1, flip: false, speed: 1, sound: true },
+      ],
+    },
+  ];
 
   HW.defaultProject = function () {
     const p = {
@@ -39,6 +76,9 @@
           { id: uid(), name: '空', kind: 'air', travel: true, x: 40, y: 40, w: 1840, h: 520 },
         ],
         obstacles: [{ id: uid(), name: '箱', x: 560, y: 900, w: 200, h: 140 }],
+        masks: [],
+        // 3D 錯視の視点（建物の角の位置・見る人の向き・距離・目の高さ）
+        view: HW.defaultView(),
       },
       scenes: [
         {
@@ -130,6 +170,7 @@
         },
       ],
     };
+    p.scenes = p.scenes.concat(HW.illusionScenes());
     // 背景（月・地面・木・建物など）はテーマのプリセットから配置可能なオブジェクトとして入れる
     return HW.normalizeProject(p);
   };
@@ -137,7 +178,10 @@
   // 欠けたフィールドを補完（古いデータや手書き JSON 対策）
   HW.normalizeProject = function (p) {
     if (!p || !Array.isArray(p.scenes)) throw new Error('scenes がありません');
-    p.settings = Object.assign(HW.defaultSettings(), p.settings || {});
+    const ds = HW.defaultSettings();
+    p.settings = Object.assign(ds, p.settings || {});
+    p.settings.projectors = Object.assign(HW.defaultSettings().projectors, p.settings.projectors || {});
+    p.settings.ref = Object.assign(HW.defaultSettings().ref, p.settings.ref || {});
     // v1 → v2: テーマに焼き込まれていた背景をオブジェクトとして各シーンの最背面に追加
     if (!p.version || p.version < 2) {
       const LW = Math.round((HW.LOGICAL_H * p.settings.width) / p.settings.height);
@@ -167,11 +211,19 @@
           }
         });
       });
+      p.version = 3;
+    }
+    // v3 → v4: 3D 錯視のサンプルシーンを追加（マスク・視点などの設定は下の補完で入る）
+    if (p.version < 4) {
+      const hasIllu = p.scenes.some((s) => (s.items || []).some((it) => HW.props[it.type] && HW.props[it.type].illusion));
+      if (!hasIllu) p.scenes = p.scenes.concat(HW.illusionScenes());
       p.version = HW.PROJECT_VERSION;
     }
     p.layout = p.layout || {};
     p.layout.zones = (p.layout.zones || []).map((z) => Object.assign({ id: uid(), name: '領域', kind: 'any', travel: true }, z));
     p.layout.obstacles = (p.layout.obstacles || []).map((o) => Object.assign({ id: uid(), name: '障害物' }, o));
+    p.layout.view = Object.assign(HW.defaultView(), p.layout.view || {});
+    p.layout.masks = (p.layout.masks || []).map((m) => Object.assign({ id: uid(), name: 'マスク', solid: false, enabled: true }, m));
     p.scenes.forEach((s) => {
       s.id = s.id || uid();
       s.items = (s.items || []).map((it) =>

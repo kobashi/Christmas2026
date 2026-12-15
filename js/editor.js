@@ -10,7 +10,8 @@
   const HANDLE = 16;
 
   const E = (HW.editor = {
-    sel: null, // { type:'item'|'zone'|'obstacle', ref }
+    sel: null, // { type:'item'|'zone'|'obstacle'|'mask', ref }
+    refEdit: false, // 参考写真の 4 隅合わせモード
     drag: null,
     guides: true,
     grid: false,
@@ -21,8 +22,13 @@
 
   const defOf = (item) => (item.kind === 'char' ? HW.characters[item.type] : HW.props[item.type]);
   const isBg = (item) => item.kind === 'prop' && !!(HW.props[item.type] || {}).bg;
-  const COLOR_KEYS = ['color', 'rim', 'fill', 'light', 'vine'];
-  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ' };
+  // 選択の種類 → 入っている配列
+  const arrOf = (type) => {
+    const L = App.project.layout;
+    return type === 'item' ? App.scene().items : type === 'zone' ? L.zones : type === 'mask' ? L.masks : L.obstacles;
+  };
+  const COLOR_KEYS = ['color', 'rim', 'fill', 'light', 'vine', 'wall', 'ribbon'];
+  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ', wall: '壁の色（照らす色）', ribbon: 'リボンの色', depth: '奥行き・飛び出し量', period: '周期（秒）', cols: '列', rows: '行', width: '帯の幅', shade: '右の面の明るさ', speed: '速さ', motion: '動き（0:波 1:ランダム 2:波紋）' };
 
   // ================= 初期化 =================
   E.init = function () {
@@ -132,11 +138,12 @@
     }
     const pp = $('palProps');
     const pb = $('palBg');
+    const pi = $('palIllu');
     for (const k in HW.props) {
       const b = document.createElement('button');
       b.textContent = HW.props[k].label;
       b.onclick = () => addItem('prop', k);
-      (HW.props[k].bg ? pb : pp).appendChild(b);
+      (HW.props[k].illusion ? pi : HW.props[k].bg ? pb : pp).appendChild(b);
     }
     document.querySelectorAll('[data-add]').forEach((b) => {
       b.onclick = () => {
@@ -168,7 +175,15 @@
     const item = { id: uid(), kind, type, x: Math.round(x), y: Math.round(y), scale: 1, flip: false, sound: true };
     if (kind === 'char') item.speed = 1;
     if (def.params) item.params = deepCopy(def.params);
-    if (def.stretch) item.sx = Math.round((LW / def.w) * 1000) / 1000;
+    if (def.stretch && !def.illusion) item.sx = Math.round((LW / def.w) * 1000) / 1000;
+    if (def.illusion) {
+      // 3D 錯視は画面中ほどに置く（範囲の下端が足元）
+      x = LW / 2;
+      y = HW.LOGICAL_H / 2 + def.h / 2;
+      item.x = Math.round(x);
+      item.y = Math.round(y);
+      if (def.stretch) item.sx = 1;
+    }
     const items = App.scene().items;
     if (def.bg) {
       // 背景は背景オブジェクト群の一番手前（キャラや小物より奥）に入れる
@@ -187,6 +202,11 @@
       const z = { id: uid(), name: ZONE_KIND_LABEL[kind] + '領域', kind, travel: true, x: LW / 2 - 300, y: 300, w: 600, h: 400 };
       App.project.layout.zones.push(z);
       E.select({ type: 'zone', ref: z });
+    } else if (t === 'mask') {
+      const m = { id: uid(), name: '窓', x: LW / 2 - 40, y: 300, w: 80, h: 240, solid: false, enabled: true };
+      App.project.layout.masks.push(m);
+      E.guides = true;
+      E.select({ type: 'mask', ref: m });
     } else {
       const o = { id: uid(), name: '障害物', x: LW / 2 - 100, y: 800, w: 200, h: 200 };
       App.project.layout.obstacles.push(o);
@@ -215,10 +235,12 @@
   function selBox() {
     const s = E.sel;
     if (!s) return null;
+    if (s.type === 'corner') return { x: s.ref.corner - 6, y: 0, w: 12, h: HW.LOGICAL_H };
     return s.type === 'item' ? itemBox(s.ref) : s.ref;
   }
 
   function handles(box, type) {
+    if (type === 'corner') return [];
     if (type === 'item') {
       const hs = [{ id: 'scale', x: box.x + box.w, y: box.y }];
       if (E.sel && (defOf(E.sel.ref) || {}).stretch) hs.push({ id: 'sx', x: box.x + box.w, y: box.y + box.h / 2 });
@@ -245,6 +267,9 @@
     }
     if (!E.lockLayout && E.guides) {
       const L = App.project.layout;
+      for (let i = L.masks.length - 1; i >= 0; i--) if (HW.util.inRect(p.x, p.y, L.masks[i])) out.push({ type: 'mask', ref: L.masks[i] });
+      const tolC = 14 / (App.canvas.getBoundingClientRect().width / App.LW());
+      if (L.view && L.view.show !== false && Math.abs(p.x - L.view.corner) < tolC) out.unshift({ type: 'corner', ref: L.view });
       for (let i = L.obstacles.length - 1; i >= 0; i--) if (HW.util.inRect(p.x, p.y, L.obstacles[i])) out.push({ type: 'obstacle', ref: L.obstacles[i] });
       L.zones
         .filter((z) => HW.util.inRect(p.x, p.y, z))
@@ -271,10 +296,38 @@
   const snapV = (v) => (E.snap ? Math.round(v / 20) * 20 : Math.round(v));
 
   // ================= ポインター操作 =================
+  // 参考写真の 4 隅（キャンバス座標）
+  function refCorners() {
+    const ref = App.project.settings.ref;
+    const img = HW.mapping.refImage(ref);
+    if (!img) return null;
+    const f = HW.mapping.photoFit(img, App.LW(), HW.LOGICAL_H);
+    return ref.corners.map(([u, v]) => ({ x: f.x + u * f.w, y: f.y + v * f.h, f }));
+  }
+
   function onDown(ev) {
     if (App.mode !== 'edit') return;
     const p = toLogical(ev);
     const tol = HANDLE / (App.canvas.getBoundingClientRect().width / App.LW());
+    if (E.refEdit) {
+      const cs = refCorners();
+      if (!cs) return;
+      let best = -1;
+      let bd = tol * 3;
+      cs.forEach((c, i) => {
+        const d = Math.hypot(p.x - c.x, p.y - c.y);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      if (best >= 0) {
+        App.snapshot();
+        E.drag = { mode: 'refcorner', idx: best, f: cs[0].f };
+        App.canvas.setPointerCapture(ev.pointerId);
+      }
+      return;
+    }
     const box = selBox();
     if (box) {
       for (const h of handles(box, E.sel.type)) {
@@ -296,6 +349,12 @@
   }
 
   function onMove(ev) {
+    if (E.drag && E.drag.mode === 'refcorner') {
+      const p = toLogical(ev);
+      const f = E.drag.f;
+      App.project.settings.ref.corners[E.drag.idx] = [clamp((p.x - f.x) / f.w, -0.5, 1.5), clamp((p.y - f.y) / f.h, -0.5, 1.5)];
+      return;
+    }
     if (!E.drag || !E.sel) return;
     const p = toLogical(ev);
     const d = E.drag;
@@ -303,7 +362,9 @@
     const r = E.sel.ref;
     const dx = p.x - d.start.x;
     const dy = p.y - d.start.y;
-    if (d.mode === 'move') {
+    if (d.mode === 'move' && E.sel.type === 'corner') {
+      r.corner = snapV(o.corner + dx);
+    } else if (d.mode === 'move') {
       r.x = snapV(o.x + dx);
       r.y = snapV(o.y + dy);
     } else if (d.mode === 'sx') {
@@ -332,8 +393,9 @@
 
   function onUp() {
     if (E.drag) {
+      const wasRef = E.drag.mode === 'refcorner';
       E.drag = null;
-      App.changed({ sel: true });
+      App.changed(wasRef ? {} : { sel: true });
     }
   }
 
@@ -379,10 +441,11 @@
     else if ((ev.ctrlKey || ev.metaKey) && (k === 'd' || k === 'D')) duplicateSel();
     else if (k.startsWith('Arrow')) {
       App.snapshot();
-      if (k === 'ArrowLeft') r.x -= step;
-      if (k === 'ArrowRight') r.x += step;
-      if (k === 'ArrowUp') r.y -= step;
-      if (k === 'ArrowDown') r.y += step;
+      const kx = E.sel.type === 'corner' ? 'corner' : 'x';
+      if (k === 'ArrowLeft') r[kx] -= step;
+      if (k === 'ArrowRight') r[kx] += step;
+      if (k === 'ArrowUp' && kx === 'x') r.y -= step;
+      if (k === 'ArrowDown' && kx === 'x') r.y += step;
       if (E.sel.type === 'item') App.stage.resetEntity(r);
       App.changed({ sel: true });
     } else if ((k === 'f' || k === 'F') && E.sel.type === 'item') {
@@ -394,11 +457,10 @@
   }
 
   function deleteSel() {
-    if (!E.sel) return;
+    if (!E.sel || E.sel.type === 'corner') return;
     App.snapshot();
     const r = E.sel.ref;
-    const L = App.project.layout;
-    const arr = E.sel.type === 'item' ? App.scene().items : E.sel.type === 'zone' ? L.zones : L.obstacles;
+    const arr = arrOf(E.sel.type);
     const i = arr.indexOf(r);
     if (i >= 0) arr.splice(i, 1);
     E.select(null);
@@ -406,14 +468,12 @@
   }
 
   function duplicateSel() {
-    if (!E.sel) return;
+    if (!E.sel || E.sel.type === 'corner') return;
     App.snapshot();
     const c = deepCopy(E.sel.ref);
     c.id = uid();
     c.x += 40;
-    const L = App.project.layout;
-    const arr = E.sel.type === 'item' ? App.scene().items : E.sel.type === 'zone' ? L.zones : L.obstacles;
-    arr.push(c);
+    arrOf(E.sel.type).push(c);
     E.select({ type: E.sel.type, ref: c });
     App.changed({ rebuild: true, all: true });
   }
@@ -470,6 +530,49 @@
       ctx.fillStyle = '#ff6b8a';
       ctx.fillText(o.name, o.x + 6, o.y + 6);
     }
+    // 建物の角（3D 錯視の折れ目）と、各面の「視点の真正面」
+    if (L.view && L.view.show !== false) {
+      const V = HW.makeView(L.view, App.LW(), HW.LOGICAL_H);
+      ctx.save();
+      ctx.strokeStyle = '#ff5ce0';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([24, 10]);
+      ctx.beginPath();
+      ctx.moveTo(V.cx, 0);
+      ctx.lineTo(V.cx, HW.LOGICAL_H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff5ce0';
+      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('◆ 建物の角', V.cx, 40);
+      ctx.fillText('← 左の面', V.cx - 110, 70);
+      ctx.fillText('右の面 →', V.cx + 110, 70);
+      // 視点の高さ
+      ctx.strokeStyle = 'rgba(255,92,224,0.5)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, V.L.fy);
+      ctx.lineTo(App.LW(), V.L.fy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textAlign = 'left';
+      ctx.fillText('目の高さ', 10, V.L.fy - 28);
+      ctx.restore();
+    }
+    for (const m of L.masks) {
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = m.enabled === false ? 'rgba(200,200,210,0.35)' : '#c8c8d4';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(m.x, m.y, m.w, m.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#c8c8d4';
+      ctx.font = '600 18px system-ui, sans-serif';
+      ctx.fillText(`■ ${m.name}${m.solid ? '（通れない）' : ''}${m.enabled === false ? '（無効）' : ''}`, m.x + 4, m.y + 4);
+      ctx.restore();
+    }
     if (inShow) {
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 4;
@@ -481,6 +584,56 @@
   E.drawOverlay = function (ctx) {
     const LW = App.LW();
     const H = HW.LOGICAL_H;
+    const st = App.project.settings;
+    const ref = st.ref;
+    const img = HW.mapping.refImage(ref);
+    if (E.refEdit) {
+      // 4 隅合わせ: 元の写真を表示し、壁面の 4 隅をドラッグで指定
+      ctx.save();
+      ctx.fillStyle = '#111';
+      ctx.fillRect(0, 0, LW, H);
+      if (img) {
+        const f = HW.mapping.photoFit(img, LW, H);
+        ctx.drawImage(img, f.x, f.y, f.w, f.h);
+        const cs = refCorners();
+        ctx.fillStyle = 'rgba(255,216,74,0.12)';
+        ctx.strokeStyle = '#ffd84a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        cs.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '700 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const names = ['左上', '右上', '右下', '左下'];
+        cs.forEach((c, i) => {
+          ctx.fillStyle = '#ffd84a';
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#000';
+          ctx.fillText(String(i + 1), c.x, c.y + 1);
+          ctx.fillStyle = '#ffd84a';
+          ctx.fillText(names[i], c.x, c.y + (i < 2 ? -30 : 30));
+        });
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText('投影する壁面の 4 隅（1 左上 → 2 右上 → 3 右下 → 4 左下）をドラッグで合わせ、「完了」を押してください', 20, 16);
+      ctx.restore();
+      return;
+    }
+    if (img && ref.show) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, Number(ref.opacity)));
+      ctx.drawImage(HW.mapping.rectified(ref, img, LW, H), 0, 0, LW, H);
+      ctx.restore();
+    }
+    HW.mapping.drawProjectors(ctx, st, LW, H);
     if (E.grid) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.15)';
@@ -678,7 +831,7 @@
     const box = $('projProps');
     box.innerHTML = '';
     const res = { r: `${st.width}x${st.height}` };
-    const presets = ['1920x1080', '1280x720', '3840x2160', '1920x1200', '1280x800', '1024x768', '1400x1050'];
+    const presets = ['1920x1080', '1280x720', '3840x2160', '3840x1080', '5760x1080', '2560x1440', '1920x1200', '1280x800', '1024x768', '1400x1050'];
     if (!presets.includes(res.r)) presets.push(res.r);
     box.appendChild(
       field('出力解像度', res, 'r', 'select', {
@@ -705,6 +858,97 @@
     box.appendChild(field('ショー時に全画面', st, 'fullscreen', 'check', { rebuild: false }));
     box.appendChild(field('ショー時にカーソル非表示', st, 'hideCursor', 'check', { rebuild: false }));
     box.appendChild(field('ショー時も領域を表示', st, 'guidesInShow', 'check', { rebuild: false }));
+  }
+
+  // 3D 錯視の視点の設定欄
+  function viewFields(box) {
+    const v = App.project.layout.view;
+    const re = { rebuild: false, after: () => E.refresh({ sel: true }) };
+    box.appendChild(field('建物の角の位置 X', v, 'corner', 'number', re));
+    box.appendChild(field('見る向き（0°=左の面の正面 / 90°=右の面の正面）', v, 'angle', 'range', { min: 1, max: 89, step: 1, rebuild: false }));
+    box.appendChild(field('角からの距離（画面の高さの何倍）', v, 'dist', 'range', { min: 0.8, max: 8, step: 0.1, rebuild: false }));
+    box.appendChild(field('目の高さ Y', v, 'eye', 'number', re));
+    box.appendChild(field('角と目の高さを表示', v, 'show', 'check', { rebuild: false }));
+    box.appendChild(
+      el('div', {
+        class: 'muted',
+        text: '3D 錯視は、ここで決めた 1 つの位置から見たときに立体に見えます。観客が一番多く立つ場所に合わせてください（プロジェクターの位置ではありません）。角の線はキャンバス上でドラッグしても動かせます。',
+      })
+    );
+  }
+
+  // ================= 建物合わせ（参考写真・プロジェクター分割） =================
+  function renderMapProps() {
+    const box = $('mapProps');
+    if (!box) return;
+    box.innerHTML = '';
+    const st = App.project.settings;
+    const ref = st.ref;
+    box.appendChild(el('div', { class: 'sub', text: '参考写真（編集画面だけに表示。投影位置から撮った写真がおすすめ）' }));
+    const fileIn = $('fileRef');
+    fileIn.onchange = (ev) => {
+      const f = ev.target.files[0];
+      ev.target.value = '';
+      if (!f) return;
+      HW.mapping.loadPhoto(f, (src) => {
+        App.snapshot();
+        ref.src = src;
+        ref.corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        ref.show = true;
+        E.refEdit = true;
+        App.changed({ all: true });
+      });
+    };
+    const row = [btn(ref.src ? '写真を差し替え' : '写真を読み込む', () => fileIn.click())];
+    if (ref.src) {
+      row.push(
+        btn(E.refEdit ? '✓ 4 隅合わせを完了' : '4 隅を合わせる', () => {
+          E.refEdit = !E.refEdit;
+          E.select(null);
+          renderMapProps();
+        }, E.refEdit ? 'on' : '')
+      );
+      row.push(
+        btn('写真を削除', () => {
+          if (!confirm('参考写真を削除しますか？')) return;
+          App.snapshot();
+          ref.src = '';
+          E.refEdit = false;
+          App.changed({ all: true });
+        }, 'danger')
+      );
+    }
+    box.appendChild(el('div', { class: 'row' }, row));
+    if (ref.src) {
+      box.appendChild(field('写真を重ねる', ref, 'show', 'check', { rebuild: false }));
+      box.appendChild(field('写真の濃さ', ref, 'opacity', 'range', { min: 0, max: 1, step: 0.05, rebuild: false }));
+    }
+
+    box.appendChild(el('div', { class: 'sub', text: '3D 錯視の視点（建物の角をはさむ 2 面に投影）' }));
+    viewFields(box);
+
+    box.appendChild(el('div', { class: 'sub', text: 'プロジェクター分割（MadMapper で切り出す範囲の目安）' }));
+    const P = st.projectors;
+    const after = () => renderMapProps();
+    box.appendChild(field('台数', P, 'count', 'number', { min: 1, max: 6, step: 1, rebuild: false, after }));
+    box.appendChild(
+      field('並び', P, 'dir', 'select', {
+        rebuild: false,
+        after,
+        options: [
+          ['h', '横に並べる'],
+          ['v', '縦に並べる'],
+        ],
+      })
+    );
+    box.appendChild(field('重なり（1 台あたり）', P, 'overlap', 'range', { min: 0, max: 0.4, step: 0.01, rebuild: false, after }));
+    box.appendChild(field('分割ガイドを表示', P, 'show', 'check', { rebuild: false }));
+    const ul = el('ul', { class: 'pjlist' });
+    HW.mapping.projectorPixels(st).forEach((r, i) =>
+      ul.appendChild(el('li', { text: `P${i + 1}: x ${r.x}〜${r.x + r.w}, y ${r.y}〜${r.y + r.h}（${r.w}×${r.h}px）` }))
+    );
+    box.appendChild(ul);
+    box.appendChild(el('div', { class: 'muted', text: `出力 ${st.width}×${st.height}px 上の範囲です。重なり部分は MadMapper のエッジブレンドで合わせます。` }));
   }
 
   function renderSelProps() {
@@ -758,6 +1002,17 @@
           }),
         ])
       );
+    } else if (s.type === 'corner') {
+      box.appendChild(el('div', { class: 'title', text: '建物の角と 3D 錯視の視点（全シーン共通）' }));
+      viewFields(box);
+    } else if (s.type === 'mask') {
+      box.appendChild(el('div', { class: 'title', text: 'マスク（全シーン共通・この範囲には投影しない）' }));
+      box.appendChild(el('div', { class: 'muted', text: '窓・ガラス・照明など、光を当てたくない場所に置きます。ショーでも常に黒になります。' }));
+      box.appendChild(field('名前', r, 'name', 'text', { rebuild: false }));
+      box.appendChild(field('有効', r, 'enabled', 'check', { rebuild: false }));
+      box.appendChild(field('キャラが通り抜けない', r, 'solid', 'check', { rebuild: true }));
+      for (const k of ['x', 'y', 'w', 'h']) box.appendChild(field(k.toUpperCase(), r, k, 'number', { rebuild: false, min: k === 'w' || k === 'h' ? 10 : undefined }));
+      box.appendChild(el('div', { class: 'row' }, [btn('複製', duplicateSel), btn('削除', deleteSel, 'danger')]));
     } else {
       const isZone = s.type === 'zone';
       box.appendChild(el('div', { class: 'title', text: isZone ? '移動領域（全シーン共通）' : '障害物ボックス（全シーン共通・透明）' }));
@@ -800,6 +1055,7 @@
       renderSceneList();
       renderSceneProps();
       renderProjectProps();
+      renderMapProps();
     } else {
       renderSceneList();
     }
@@ -820,7 +1076,7 @@
     const blob = new Blob([JSON.stringify(App.project, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'halloween-show.json';
+    a.download = 'christmas-show.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

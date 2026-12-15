@@ -32,7 +32,8 @@
       const LW = Math.round((HW.LOGICAL_H * project.settings.width) / project.settings.height);
       this.LW = this.world.LW = LW;
       this.LH = this.world.LH = HW.LOGICAL_H;
-      this.physics.setLayout(project.layout, LW, HW.LOGICAL_H);
+      this.physics.setLayout(HW.mapping.physicsLayout(project.layout), LW, HW.LOGICAL_H);
+      this.layoutRef = project.layout;
       this.scene = scene;
       this.theme = HW.themes[scene.theme] || HW.themes.black;
       this.themeState = {};
@@ -272,6 +273,8 @@
 
     render(ctx, opts) {
       HW.renderOpts = opts;
+      // 3D 錯視用の視点（レイアウトの編集をすぐ反映するため毎フレーム計算）
+      HW.view3d = HW.makeView(this.layoutRef && this.layoutRef.view, this.LW, this.LH);
       const s = ctx.canvas.height / this.LH;
       this._background(ctx);
       ctx.setTransform(s, 0, 0, s, 0, 0);
@@ -285,6 +288,13 @@
       for (const d of this.drawList) {
         if (!frontDone && !d.bg) front();
         if (d.def.drawWorld) d.def.drawWorld(ctx, d);
+        if (d.def.world) {
+          // 3D 錯視などはワールド座標で直接描く
+          ctx.save();
+          d.def.draw(ctx, d, d.t);
+          ctx.restore();
+          continue;
+        }
         ctx.save();
         ctx.translate(d.x, d.y);
         const vf = d.visFacing;

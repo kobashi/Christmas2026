@@ -41,6 +41,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .z-ground { border-color: #ffae00 !important; }
 .z-air { border-color: #3df2ff !important; }
 .z-obs { border-color: #ff1744 !important; }
+.z-mask { border-color: #9a9aa8 !important; }
+.pjlist { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; margin: 4px 0 0; padding-left: 16px; }
 label.f { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 6px; margin: 4px 0; }
 label.f > span:first-child { color: var(--muted); }
 label.f input[type="text"], label.f input[type="number"], label.f select { width: 100%; }

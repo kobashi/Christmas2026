@@ -57,12 +57,15 @@
         <div id="palBg" class="pal"></div>
         <div class="sub">オブジェクト（静止・アニメ）</div>
         <div id="palProps" class="pal"></div>
+        <div class="sub">3D 錯視（建物の角と視点に合わせて立体に見える）</div>
+        <div id="palIllu" class="pal"></div>
         <div class="sub">マッピング用（全シーン共通・ショーでは非表示）</div>
         <div class="pal">
           <button data-add="zone:any" class="z-any">領域（共通）</button>
           <button data-add="zone:ground" class="z-ground">地上領域</button>
           <button data-add="zone:air" class="z-air">空中領域</button>
           <button data-add="obstacle" class="z-obs">障害物ボックス</button>
+          <button data-add="mask" class="z-mask">マスク（投影しない）</button>
         </div>
       </section>
 
@@ -74,6 +77,12 @@
       <section>
         <h3>レイヤー（上が手前）</h3>
         <div id="layerList"></div>
+      </section>
+
+      <section>
+        <h3>建物合わせ（マッピング）</h3>
+        <div id="mapProps"></div>
+        <input type="file" id="fileRef" accept="image/*" hidden>
       </section>
 
       <section>
@@ -105,7 +114,9 @@
   <script src="js/fsm.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/props.js"></script>
+  <script src="js/illusion.js"></script>
   <script src="js/themes.js"></script>
+  <script src="js/mapping.js"></script>
   <script src="js/stage.js"></script>
   <script src="js/project.js"></script>
   <script src="js/main.js"></script>

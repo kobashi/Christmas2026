@@ -168,13 +168,18 @@
     App.stage.render(ctx, App.renderOpts());
     const s = App.canvas.height / HW.LOGICAL_H;
     ctx.setTransform(s, 0, 0, s, 0, 0);
+    // マスク（投影しない範囲）は全ての描画の上に黒で重ねる
+    HW.mapping.drawMasks(ctx, App.project.layout);
     if (App.mode === 'show') {
       const a = fadeAlpha();
       if (a > 0) {
         ctx.fillStyle = `rgba(0,0,0,${a})`;
         ctx.fillRect(0, 0, App.LW(), HW.LOGICAL_H);
       }
-      if (App.show.guides && HW.editor) HW.editor.drawGuides(ctx, true);
+      if (App.show.guides && HW.editor) {
+        HW.editor.drawGuides(ctx, true);
+        HW.mapping.drawProjectors(ctx, App.project.settings, App.LW(), HW.LOGICAL_H);
+      }
     } else if (HW.editor) {
       HW.editor.drawOverlay(ctx);
     }
