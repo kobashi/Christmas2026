@@ -147,19 +147,67 @@
     addParticle(x, y, type, scale = 1) {
       if (this.particles.length > 400) return;
       const p = { x, y, type, life: 0, scale };
-      if (type === 'spark') {
+      const pick = HW.util.pick;
+      p.rot = rand(0, Math.PI * 2);
+      p.vr = rand(-6, 6);
+      if (type === 'spark' || type === 'gold' || type === 'ice') {
         p.vx = rand(-60, 60);
         p.vy = rand(-80, 40);
         p.max = rand(0.6, 1.3);
-        p.color = HW.util.pick(['#ffe14d', '#ff2bd6', '#3df2ff', '#ffffff', '#a24bff']);
-        p.size = rand(3, 7);
+        p.color =
+          type === 'gold'
+            ? pick(['#ffd23f', '#fff3b0', '#ffffff', '#ffb300'])
+            : type === 'ice'
+            ? pick(['#bff6ff', '#3df2ff', '#ffffff', '#9fd8ff'])
+            : pick(['#ffd23f', '#ff2238', '#19e05a', '#ffffff', '#3df2ff']);
+        p.size = rand(3, 7) * scale;
+        p.shape = 'spark';
+      } else if (type === 'snow') {
+        p.vx = rand(-40, 40);
+        p.vy = rand(-90, -20);
+        p.max = rand(1, 2);
+        p.color = '#ffffff';
+        p.size = rand(2, 5) * scale;
+        p.shape = 'dot';
+        p.g = 120;
+      } else if (type === 'confetti') {
+        p.vx = rand(-220, 220);
+        p.vy = rand(-420, -160);
+        p.max = rand(1.2, 2.2);
+        p.color = pick(['#ff2238', '#19e05a', '#ffd23f', '#3df2ff', '#ff2bd6', '#ffffff']);
+        p.size = rand(5, 9) * scale;
+        p.shape = 'rect';
+        p.g = 520;
+      } else if (type === 'note') {
+        p.vx = rand(-30, 30);
+        p.vy = rand(-90, -60);
+        p.max = rand(1.4, 2.2);
+        p.color = pick(['#ffd23f', '#ffffff', '#bff6ff']);
+        p.size = rand(16, 24) * scale;
+        p.shape = 'note';
+        p.vr = 0;
+      } else if (type === 'smoke') {
+        p.vx = rand(10, 40);
+        p.vy = rand(-70, -40);
+        p.max = rand(2.5, 4);
+        p.color = 'rgba(200,210,230,1)';
+        p.size = rand(12, 20) * scale;
+        p.shape = 'smoke';
+      } else if (type === 'ember') {
+        p.vx = rand(-30, 30);
+        p.vy = rand(-160, -80);
+        p.max = rand(0.6, 1.4);
+        p.color = pick(['#ffb300', '#ff7a00', '#ffe14d']);
+        p.size = rand(2, 4) * scale;
+        p.shape = 'dot';
       } else if (type === 'bubble') {
         p.vx = rand(-15, 15);
         p.vy = rand(-110, -60);
         p.max = rand(0.8, 1.6);
-        p.color = '#7dff5a';
+        p.color = '#bff6ff';
         p.size = rand(5, 12) * scale;
-      }
+        p.shape = 'ring';
+      } else return;
       this.particles.push(p);
     }
 
@@ -196,7 +244,11 @@
         }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        if (p.type === 'spark') p.vy += 60 * dt;
+        if (p.shape === 'spark') p.vy += 60 * dt;
+        if (p.g) p.vy += p.g * dt;
+        if (p.type === 'confetti') p.vx *= Math.pow(0.3, dt);
+        if (p.type === 'smoke') p.size += dt * 14;
+        p.rot += p.vr * dt;
       }
     }
 
@@ -242,17 +294,36 @@
       }
       if (!frontDone) front();
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       for (const p of this.particles) {
         const a = 1 - p.life / p.max;
         ctx.globalAlpha = a;
         ctx.fillStyle = p.color;
+        // 紙吹雪・煙は通常合成、光るものは加算合成
+        ctx.globalCompositeOperation = p.shape === 'rect' || p.shape === 'smoke' ? 'source-over' : 'lighter';
         ctx.beginPath();
-        if (p.type === 'bubble') {
+        if (p.shape === 'ring') {
           ctx.strokeStyle = p.color;
           ctx.lineWidth = 2;
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.stroke();
+        } else if (p.shape === 'dot') {
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.shape === 'smoke') {
+          ctx.globalAlpha = a * 0.25;
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.shape === 'rect') {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.scale(1, Math.cos(p.life * 9 + p.rot));
+          ctx.fillRect(-p.size / 2, -p.size * 0.3, p.size, p.size * 0.6);
+          ctx.restore();
+        } else if (p.shape === 'note') {
+          ctx.font = `700 ${p.size | 0}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(p.rot > Math.PI ? '♪' : '♫', p.x + Math.sin(p.life * 4) * 8, p.y);
         } else {
           const r = p.size * (0.6 + 0.4 * Math.sin(p.life * 20));
           ctx.moveTo(p.x, p.y - r * 2);

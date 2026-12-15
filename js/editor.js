@@ -22,7 +22,7 @@
   const defOf = (item) => (item.kind === 'char' ? HW.characters[item.type] : HW.props[item.type]);
   const isBg = (item) => item.kind === 'prop' && !!(HW.props[item.type] || {}).bg;
   const COLOR_KEYS = ['color', 'rim', 'fill', 'light', 'vine'];
-  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数' };
+  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ' };
 
   // ================= 初期化 =================
   E.init = function () {
@@ -60,7 +60,7 @@
       App.project.scenes.splice(App.sceneIndex + 1, 0, {
         id: uid(),
         name: 'シーン' + (App.project.scenes.length + 1),
-        theme: 'graveyard',
+        theme: 'snowtown',
         duration: 30,
         enabled: true,
         items: [],

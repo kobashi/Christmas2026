@@ -176,6 +176,89 @@
     chime(d, t) {
       [523, 659, 784].forEach((f, i) => tone(d, 'sine', f, f, t + i * 0.12, 0.8, 0.15));
     },
+    // ---- クリスマス用 ----
+    // ソリの鈴（シャンシャン）
+    jingle(d, t) {
+      for (let i = 0; i < 8; i++) {
+        const t0 = t + i * 0.09 + rand(0, 0.02);
+        const f = 2800 + rand(-200, 300);
+        tone(d, 'triangle', f, f * 0.98, t0, 0.18, 0.07);
+        tone(d, 'sine', f * 1.51, f * 1.5, t0, 0.12, 0.04);
+        noise(d, 'highpass', 6000, 6000, 1, t0, 0.05, 0.08);
+      }
+    },
+    // ホッホッホー（低い声のフォルマント）
+    hohoho(d, t) {
+      for (let i = 0; i < 3; i++) {
+        const t0 = t + i * 0.32;
+        const o = A.ctx.createOscillator();
+        const f1 = A.ctx.createBiquadFilter();
+        const g = A.ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(i === 2 ? 150 : 135, t0);
+        o.frequency.exponentialRampToValueAtTime(i === 2 ? 105 : 115, t0 + (i === 2 ? 0.45 : 0.22));
+        f1.type = 'bandpass';
+        f1.frequency.value = 520;
+        f1.Q.value = 3;
+        env(g, t0, 0.02, i === 2 ? 0.5 : 0.24, 0.7);
+        o.connect(f1).connect(g).connect(d);
+        o.start(t0);
+        o.stop(t0 + 0.55);
+        noise(d, 'bandpass', 900, 900, 2, t0, 0.06, 0.12);
+      }
+    },
+    // 天使の歌声（和音のパッド）
+    choir(d, t) {
+      [523, 659, 784, 1047].forEach((f, i) => {
+        const o = tone(d, 'sine', f, f, t + i * 0.05, 2.2, 0.06, 0.4);
+        const lfo = A.ctx.createOscillator();
+        const lg = A.ctx.createGain();
+        lfo.frequency.value = 5 + i * 0.3;
+        lg.gain.value = f * 0.006;
+        lfo.connect(lg).connect(o.frequency);
+        lfo.start(t);
+        lfo.stop(t + 2.4);
+        tone(d, 'triangle', f * 1.003, f * 1.003, t + i * 0.05, 2.2, 0.025, 0.5);
+      });
+    },
+    chirp(d, t) {
+      for (let i = 0; i < 2; i++) tone(d, 'sine', 2600, 4200, t + i * 0.11, 0.07, 0.15);
+      tone(d, 'sine', 4000, 3000, t + 0.24, 0.1, 0.12);
+    },
+    squawk(d, t) {
+      const o = A.ctx.createOscillator();
+      const f = A.ctx.createBiquadFilter();
+      const g = A.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, t);
+      o.frequency.linearRampToValueAtTime(700, t + 0.1);
+      o.frequency.linearRampToValueAtTime(480, t + 0.3);
+      f.type = 'bandpass';
+      f.frequency.value = 1300;
+      f.Q.value = 4;
+      env(g, t, 0.02, 0.32, 0.4);
+      o.connect(f).connect(g).connect(d);
+      o.start(t);
+      o.stop(t + 0.35);
+    },
+    swish(d, t) {
+      noise(d, 'bandpass', 1200, 3000, 1.5, t, 0.6, 0.25, 0.08);
+    },
+    giggle(d, t) {
+      for (let i = 0; i < 5; i++) tone(d, 'triangle', 900 + i * 40, 1200 + i * 40, t + i * 0.08, 0.06, 0.12);
+    },
+    pop(d, t) {
+      tone(d, 'sine', 400, 1400, t, 0.08, 0.4);
+      noise(d, 'bandpass', 2000, 2000, 2, t, 0.05, 0.3);
+    },
+    crackle(d, t) {
+      for (let i = 0; i < 6; i++) noise(d, 'highpass', 1500, 1500, 1, t + rand(0, 0.5), 0.02, rand(0.15, 0.4));
+    },
+    // 遠くの教会の鐘
+    bell(d, t) {
+      const f = 392;
+      [1, 2, 2.4, 3, 4.2].forEach((k, i) => tone(d, 'sine', f * k, f * k, t, 2.6 - i * 0.35, [0.25, 0.12, 0.08, 0.06, 0.04][i], 0.005));
+    },
   };
   A.names = Object.keys(SFX);
 

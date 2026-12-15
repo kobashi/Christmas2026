@@ -19,6 +19,16 @@
     cyan: '#3df2ff',
     magenta: '#ff2bd6',
     black: '#000000',
+    // クリスマス用
+    xred: '#ff2238',
+    xredDeep: '#a8001a',
+    xgreen: '#19e05a',
+    xgreenDeep: '#056b2a',
+    gold: '#ffd23f',
+    goldDeep: '#d99a00',
+    ice: '#bff6ff',
+    snow: '#f4fbff',
+    brown: '#8a4a1c',
   };
 
   HW.util = {
