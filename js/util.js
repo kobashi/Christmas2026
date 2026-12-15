@@ -19,16 +19,20 @@
     cyan: '#3df2ff',
     magenta: '#ff2bd6',
     black: '#000000',
-    // クリスマス用
-    xred: '#ff2238',
-    xredDeep: '#a8001a',
-    xgreen: '#19e05a',
-    xgreenDeep: '#056b2a',
-    gold: '#ffd23f',
-    goldDeep: '#d99a00',
-    ice: '#bff6ff',
-    snow: '#f4fbff',
-    brown: '#8a4a1c',
+    // クリスマス用（低輝度プロジェクター向け）
+    //  暗い色は投影すると消えるので、塗りにも明度の高い色を使う。
+    //  赤・青はプロジェクターで暗く出やすいので、やや明るい側に寄せている。
+    xred: '#ff4646',
+    xredDeep: '#ff2a3a',
+    xgreen: '#3dff6e',
+    xgreenDeep: '#1fbf4f',
+    gold: '#ffd84a',
+    goldDeep: '#ffb21a',
+    ice: '#c8f8ff',
+    snow: '#ffffff',
+    brown: '#c47a3a',
+    blue: '#4aa8ff',
+    violet: '#d070ff',
   };
 
   HW.util = {
@@ -68,11 +72,15 @@
   HW.noGlow = function (ctx) {
     ctx.shadowBlur = 0;
   };
+  // 線の太さ倍率（プロジェクト設定「線の太さ」）。投影面では細い線が消えるので既定で太め
+  HW.lw = function (w) {
+    return w * ((HW.renderOpts && HW.renderOpts.line) || 1);
+  };
   // 輪郭線（投影時のメリハリ用）
   HW.outline = function (ctx, color, width) {
     if (HW.renderOpts && !HW.renderOpts.outline) return;
     ctx.strokeStyle = color;
-    ctx.lineWidth = width;
+    ctx.lineWidth = HW.lw(width);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.stroke();

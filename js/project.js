@@ -17,13 +17,15 @@
     ambient: false,
     outline: true,
     glow: 1,
+    lineScale: 1.6, // 線の太さ倍率（投影面で細い線が消えないよう太め）
+    skyLevel: 0, // 空のグラデーションの明るさ（0=真っ黒。投影範囲の枠が見えないように）
     fade: 1.2,
     fullscreen: true,
     hideCursor: true,
     guidesInShow: false,
   });
 
-  HW.PROJECT_VERSION = 2;
+  HW.PROJECT_VERSION = 3;
 
   HW.defaultProject = function () {
     const p = {
@@ -49,7 +51,7 @@
             pr('lamppost', 200, 1040, 1),
             pr('giftpile', 660, 1040, 0.8),
             pr('xmastree', 1640, 1040, 1.1),
-            pr('banner', 960, 330, 1, { text: 'MERRY CHRISTMAS', color: '#ffd23f' }),
+            pr('banner', 960, 330, 1, { text: 'MERRY CHRISTMAS', color: '#ffd84a' }),
             ch('sleigh', 520, 260, 0.9),
             ch('bird', 1300, 300, 1),
             ch('snowman', 360, 1040, 1),
@@ -83,9 +85,9 @@
           items: [
             pr('wreath', 960, 440, 0.9),
             pr('stocking', 840, 650, 0.8),
-            pr('stocking', 960, 650, 0.8, { color: '#19e05a' }),
-            pr('stocking', 1080, 650, 0.8, { color: '#2a6bff' }),
-            pr('xmastree', 1680, 1040, 1, { fill: '#0b7a32', rim: '#7dffa8', mode: 1 }),
+            pr('stocking', 960, 650, 0.8, { color: '#3dff6e' }),
+            pr('stocking', 1080, 650, 0.8, { color: '#4aa8ff' }),
+            pr('xmastree', 1680, 1040, 1, { fill: '#19b04a', rim: '#b4ffc8', mode: 1 }),
             pr('giftpile', 1420, 1040, 0.7),
             ch('angel', 1100, 320, 1),
             ch('elf', 300, 1040, 1),
@@ -140,6 +142,31 @@
     if (!p.version || p.version < 2) {
       const LW = Math.round((HW.LOGICAL_H * p.settings.width) / p.settings.height);
       p.scenes.forEach((s) => (s.items = HW.themePreset(s.theme, LW).concat(s.items || [])));
+      p.version = 2;
+    }
+    // v2 → v3: 低輝度プロジェクター向けの配色に変更。
+    //  背景オブジェクトはテーマの新しい初期配置に入れ替え、小物は旧既定色のままのものだけ新しい色にする
+    if (p.version < 3) {
+      const LW = Math.round((HW.LOGICAL_H * p.settings.width) / p.settings.height);
+      const OLD = {
+        xmastree: { fill: ['#0b7a32', '#19b04a'], rim: ['#7dffa8', '#b4ffc8'] },
+        stocking: { color: ['#2a6bff', '#4aa8ff', '#19e05a', '#3dff6e', '#ff2238', '#ff4646'] },
+        ornament: { color: ['#ff2238', '#ff4646'] },
+        banner: { color: ['#ffd23f', '#ffd84a'] },
+      };
+      p.scenes.forEach((s) => {
+        const items = s.items || [];
+        const isBgItem = (it) => HW.props[it.type] && HW.props[it.type].bg;
+        if (items.some(isBgItem)) s.items = HW.themePreset(s.theme, LW).concat(items.filter((it) => !isBgItem(it)));
+        s.items.forEach((it) => {
+          const m = OLD[it.type];
+          if (!m || !it.params) return;
+          for (const k in m) {
+            const pairs = m[k];
+            for (let i = 0; i < pairs.length; i += 2) if (it.params[k] === pairs[i]) it.params[k] = pairs[i + 1];
+          }
+        });
+      });
       p.version = HW.PROJECT_VERSION;
     }
     p.layout = p.layout || {};

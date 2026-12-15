@@ -15,7 +15,10 @@
   App.scene = () => App.project.scenes[App.sceneIndex];
   App.LW = () => Math.round((HW.LOGICAL_H * App.project.settings.width) / App.project.settings.height);
 
-  App.renderOpts = () => ({ outline: App.project.settings.outline, glow: App.project.settings.glow });
+  App.renderOpts = () => {
+    const st = App.project.settings;
+    return { outline: st.outline, glow: st.glow, line: st.lineScale, sky: st.skyLevel };
+  };
 
   // ---------- 変更・保存・Undo ----------
   let saveTimer = 0;

@@ -1,4 +1,6 @@
-// 動くキャラクター定義（FSM + 手続き描画）— クリスマス版
+// 動くキャラクター定義（FSM + 手続き描画）— クリスマス版・低輝度プロジェクター向け
+//  投影の考え方: 暗い塗り（茶・紺）は投影すると消えるので、体は明度の高い色で塗るか、
+//  黒で抜いて太く明るい輪郭で形を見せる。目などの小さな部品は大きめに描く。
 //  各キャラは原点=足元中央、右向き(facing=1)で描画する
 (function () {
   const HW = window.HW;
@@ -190,7 +192,7 @@
     ctx.lineJoin = 'round';
     if (ol && HW.renderOpts.outline) {
       ctx.strokeStyle = ol;
-      ctx.lineWidth = width + 5;
+      ctx.lineWidth = width + HW.lw(4);
       ctx.stroke();
     }
     ctx.strokeStyle = col;
@@ -215,6 +217,7 @@
   }
   // 目（白目なしの黒目＋ハイライト、瞬き付き）
   function eye(ctx, x, y, r, e, t) {
+    r *= 1.3; // 投影では小さな目がつぶれるので大きめに
     const blink = (t + e.seed * 7) % 3.7 < 0.12 ? 0.15 : 1;
     ctx.fillStyle = '#10131c';
     ctx.beginPath();
@@ -232,8 +235,8 @@
     ctx.save();
     ctx.scale(s, s);
     // 角
-    ctx.strokeStyle = '#e8c38a';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffe2a8';
+    ctx.lineWidth = HW.lw(4);
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (const sd of [-1, 1]) {
@@ -253,22 +256,22 @@
     ctx.beginPath();
     ctx.ellipse(-8, -22, 11, 5, -0.6, 0, Math.PI * 2);
     ctx.fill();
-    HW.outline(ctx, '#ffcc80', 2);
+    HW.outline(ctx, '#ffe0a8', 2);
     // 顔
     ctx.beginPath();
     ctx.ellipse(10, -12, 24, 15, 0.25, 0, Math.PI * 2);
-    ctx.fillStyle = '#9c5a26';
+    ctx.fillStyle = '#d08a4a';
     ctx.fill();
-    HW.outline(ctx, '#ffcc80', 3);
+    HW.outline(ctx, '#ffe0a8', 3);
     ctx.beginPath();
     ctx.ellipse(24, -6, 12, 9, 0.25, 0, Math.PI * 2);
-    ctx.fillStyle = '#d9a46c';
+    ctx.fillStyle = '#f0c896';
     ctx.fill();
     eye(ctx, 6, -18, 3.6, { seed: 0.3 }, t);
     // 鼻
     const g = noseGlow;
     HW.glow(ctx, C.xred, 14 + 40 * g);
-    disc(ctx, 35, -3, 7 + 3 * g, g > 0.05 ? '#ff4050' : '#e0102a');
+    disc(ctx, 35, -3, 8 + 4 * g, g > 0.05 ? '#ff5a5a' : C.xred);
     HW.noGlow(ctx);
     ctx.restore();
   }
@@ -358,14 +361,14 @@
             [lx, -4],
             [lx + Math.sin(a) * 16, 14],
             [lx + Math.sin(a) * 26 - 4, 30],
-          ], 5, '#7a3e14', '#ffcc80');
+          ], 6, '#b06a30', '#ffe0a8');
         }
         // 胴
         ctx.beginPath();
         ctx.ellipse(0, -8, 40, 17, gal * 0.04, 0, Math.PI * 2);
         ctx.fillStyle = C.brown;
         ctx.fill();
-        HW.outline(ctx, '#ffcc80', 3);
+        HW.outline(ctx, '#ffe0a8', 3);
         // 首輪の鈴
         HW.glow(ctx, C.gold, 10);
         disc(ctx, 34, -12, 4, C.gold);
@@ -377,7 +380,7 @@
       };
       // 手綱
       ctx.strokeStyle = C.gold;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = HW.lw(2.5);
       ctx.beginPath();
       ctx.moveTo(-70, -118);
       ctx.quadraticCurveTo(10, -90, 72, -102);
@@ -391,9 +394,9 @@
       ctx.quadraticCurveTo(-200, -150, -150, -158);
       ctx.quadraticCurveTo(-120, -150, -118, -78);
       ctx.closePath();
-      ctx.fillStyle = '#b5722a';
+      ctx.fillStyle = '#e0a050';
       ctx.fill();
-      HW.outline(ctx, '#ffe0a0', 3);
+      HW.outline(ctx, '#fff0c0', 3);
       // サンタ
       ctx.beginPath();
       ctx.ellipse(-90, -102, 28, 30, 0, 0, Math.PI * 2);
@@ -441,19 +444,19 @@
       ctx.lineTo(-150, -66);
       ctx.quadraticCurveTo(-170, -86, -190, -80);
       ctx.closePath();
-      ctx.fillStyle = C.xredDeep;
+      ctx.fillStyle = C.xred;
       HW.glow(ctx, C.xred, 20);
       ctx.fill();
       HW.noGlow(ctx);
       HW.outline(ctx, C.gold, 4);
       ctx.strokeStyle = C.gold;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = HW.lw(3);
       ctx.beginPath();
       ctx.moveTo(-178, -46);
       ctx.quadraticCurveTo(-110, -36, -36, -42);
       ctx.stroke();
       // ランナー
-      ctx.lineWidth = 5;
+      ctx.lineWidth = HW.lw(4);
       ctx.beginPath();
       ctx.moveTo(-200, -6);
       ctx.lineTo(-20, -6);
@@ -580,7 +583,7 @@
       ctx.beginPath();
       ctx.ellipse(0, -162, 20, 6, 0, 0, Math.PI * 2);
       ctx.strokeStyle = C.gold;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = HW.lw(4);
       HW.glow(ctx, C.gold, 25 + 10 * Math.sin(t * 4));
       ctx.stroke();
       HW.noGlow(ctx);
@@ -663,7 +666,7 @@
       ctx.rotate(clamp(e.vx / 900, -0.3, 0.3));
       // 羽（4 枚、速く羽ばたく）
       const fl = Math.abs(Math.sin(t * 24 + e.seed * 9));
-      ctx.globalAlpha *= 0.8;
+      ctx.globalAlpha *= 0.9;
       for (const [ang, len] of [
         [-0.5, 44],
         [-1.2, 36],
@@ -676,14 +679,14 @@
         ctx.scale(1, 0.35 + 0.65 * fl);
         ctx.beginPath();
         ctx.ellipse(0, len / 2, 12, len / 2, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(190,245,255,0.55)';
+        ctx.fillStyle = 'rgba(190,245,255,0.8)';
         HW.glow(ctx, C.cyan, 18);
         ctx.fill();
         HW.noGlow(ctx);
         HW.outline(ctx, C.ice, 2);
         ctx.restore();
       }
-      ctx.globalAlpha /= 0.8;
+      ctx.globalAlpha /= 0.9;
       // ドレス
       ctx.beginPath();
       ctx.moveTo(-6, -14);
@@ -701,11 +704,11 @@
       limb(ctx, [
         [-4, 24],
         [-8 + Math.sin(t * 3) * 3, 44],
-      ], 4, '#ffe6d8');
+      ], 6, '#ffe6d8');
       limb(ctx, [
         [6, 24],
         [10 - Math.sin(t * 3) * 3, 42],
-      ], 4, '#ffe6d8');
+      ], 6, '#ffe6d8');
       // 腕と杖
       const wa = st === 'snowburst' ? -1.4 + Math.sin(t * 16) * 0.3 : -0.3 + Math.sin(t * 2.5) * 0.2;
       const hx = 4 + Math.cos(wa) * 22;
@@ -713,16 +716,16 @@
       limb(ctx, [
         [2, -8],
         [hx, hy],
-      ], 4, '#ffe6d8');
+      ], 6, '#ffe6d8');
       ctx.strokeStyle = C.white;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = HW.lw(2.5);
       ctx.beginPath();
       ctx.moveTo(hx, hy);
       ctx.lineTo(hx + Math.cos(wa - 0.3) * 26, hy + Math.sin(wa - 0.3) * 26);
       ctx.stroke();
       HW.glow(ctx, C.ice, 22);
       ctx.fillStyle = C.white;
-      star(ctx, hx + Math.cos(wa - 0.3) * 30, hy + Math.sin(wa - 0.3) * 30, 9, 6);
+      star(ctx, hx + Math.cos(wa - 0.3) * 32, hy + Math.sin(wa - 0.3) * 32, 12, 6);
       ctx.fill();
       HW.noGlow(ctx);
       // 顔・髪
@@ -731,7 +734,7 @@
       eye(ctx, 9, -27, 2.2, e, t);
       // 雪の結晶の髪飾り
       ctx.strokeStyle = C.white;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = HW.lw(2);
       HW.glow(ctx, C.cyan, 10);
       ctx.beginPath();
       for (let k = 0; k < 3; k++) {
@@ -842,7 +845,7 @@
       // 脚
       if (sit) {
         ctx.strokeStyle = '#ffb04a';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = HW.lw(3);
         ctx.beginPath();
         ctx.moveTo(-4, 10);
         ctx.lineTo(-6, 22);
@@ -856,25 +859,25 @@
       ctx.lineTo(-44, sit ? -16 : -6);
       ctx.lineTo(-40, sit ? -2 : 8);
       ctx.closePath();
-      ctx.fillStyle = '#6a3a1c';
+      ctx.fillStyle = '#b07040';
       ctx.fill();
-      HW.outline(ctx, '#ffcf9a', 2.5);
+      HW.outline(ctx, '#ffe0b8', 2.5);
       // 体
       ctx.beginPath();
       ctx.ellipse(0, 0, 26, 18, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#7a4a24';
+      ctx.fillStyle = '#c88a50';
       ctx.fill();
-      HW.outline(ctx, '#ffcf9a', 3);
+      HW.outline(ctx, '#ffe0b8', 3);
       // 赤い胸
       ctx.beginPath();
       ctx.ellipse(12, 4, 15, 13, 0.3, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff4a1c';
+      ctx.fillStyle = '#ff6a2a';
       HW.glow(ctx, '#ff6a2a', 14);
       ctx.fill();
       HW.noGlow(ctx);
       // 頭
-      disc(ctx, 20, -12, 13, '#7a4a24', '#ffcf9a', 2.5);
-      ctx.fillStyle = '#ff4a1c';
+      disc(ctx, 20, -12, 13, '#c88a50', '#ffe0b8', 2.5);
+      ctx.fillStyle = '#ff6a2a';
       ctx.beginPath();
       ctx.arc(24, -6, 8, 0, Math.PI);
       ctx.fill();
@@ -892,9 +895,9 @@
       ctx.rotate(sit ? 0.1 : -0.3 - flap * 0.9);
       ctx.beginPath();
       ctx.ellipse(-12, 0, 22, 9, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#5a3216';
+      ctx.fillStyle = '#a06a3a';
       ctx.fill();
-      HW.outline(ctx, '#ffcf9a', 2.5);
+      HW.outline(ctx, '#ffe0b8', 2.5);
       ctx.restore();
     },
   };
@@ -1017,11 +1020,11 @@
         limb(ctx, [
           [ax, -130],
           [ex, ey],
-        ], 5, '#8a5a2a', '#ffd9a0');
+        ], 6, '#c08850', '#ffe0b0');
         limb(ctx, [
           [ax + sd * 32, -130 + (ey + 130) * 0.6],
           [ax + sd * 40, -130 + (ey + 130) * 0.6 - 14],
-        ], 4, '#8a5a2a');
+        ], 5, '#c08850');
       }
       // マフラー
       ctx.fillStyle = C.xred;
@@ -1058,15 +1061,13 @@
       ctx.save();
       ctx.translate(2, -202 - (e.hat || 0) * 90);
       ctx.rotate(e.hatRot || -0.08);
-      ctx.fillStyle = '#16121e';
-      ctx.fillRect(-26, -4, 52, 8);
+      // 黒い帽子は黒で抜いて、明るい輪郭で形を見せる
+      ctx.fillStyle = '#000';
       ctx.beginPath();
       ctx.rect(-17, -42, 34, 40);
-      ctx.fill();
-      HW.outline(ctx, '#c7b8ff', 2.5);
-      ctx.beginPath();
       ctx.rect(-26, -4, 52, 8);
-      HW.outline(ctx, '#c7b8ff', 2.5);
+      ctx.fill();
+      HW.outline(ctx, '#d8ccff', 2.5);
       ctx.fillStyle = C.xred;
       ctx.fillRect(-17, -12, 34, 7);
       // ヒイラギ
@@ -1166,7 +1167,7 @@
       const air = !e.onGround;
       const sq = e.sq || 0;
       ctx.scale(1 + sq * 0.3, 1 - sq * 0.3);
-      const OL = '#ffcc80';
+      const OL = '#ffe0a8';
       const BODY = C.brown;
       // 脚
       const legs = [
@@ -1182,8 +1183,8 @@
           [lx, -80],
           [lx + sw * 0.5, -40 + lift * 0.5],
           [lx + sw, lift],
-        ], 9, '#6e3510', OL);
-        ctx.fillStyle = '#2a1408';
+        ], 10, '#a8602a', OL);
+        ctx.fillStyle = '#000';
         ctx.fillRect(lx + sw - 6, lift - 6, 12, 7);
       }
       // 尻尾
@@ -1198,11 +1199,11 @@
       HW.outline(ctx, OL, 3.5);
       ctx.beginPath();
       ctx.ellipse(8, -78, 44, 11, 0, 0, Math.PI);
-      ctx.fillStyle = '#d9a46c';
+      ctx.fillStyle = '#f0c896';
       ctx.fill();
       // 鈴付きの首輪
       ctx.strokeStyle = C.xred;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(48, -118);
       ctx.lineTo(62, -96);
@@ -1309,8 +1310,9 @@
       const st = e.fsm.name;
       const sq = e.sq || 0;
       ctx.scale(1 + sq * 0.5, 1 - sq * 0.5);
-      const NAVY = '#16264a';
-      const OL = '#8fe3ff';
+      // 体は黒で抜き、太い水色の輪郭と白いお腹で形を見せる（紺で塗ると投影では消える）
+      const NAVY = '#000000';
+      const OL = '#9ff0ff';
       const sliding = st === 'slide';
       if (sliding) {
         // 腹ばいになる
@@ -1352,8 +1354,9 @@
         HW.outline(ctx, OL, 2.5);
         ctx.restore();
       }
-      // 顔
-      eye(ctx, 12, -92, 4, e, t);
+      // 顔（黒い頭の上なので白目を付ける）
+      disc(ctx, 13, -92, 9, C.white);
+      eye(ctx, 15, -92, 3.6, e, t);
       ctx.fillStyle = '#ffb02a';
       ctx.beginPath();
       ctx.moveTo(22, -88);
@@ -1454,7 +1457,7 @@
         ctx.translate(0, -Math.abs(Math.sin(t * 9)) * 14);
         ctx.rotate(Math.sin(t * 9) * 0.15);
       } else if (st === 'run') ctx.rotate(0.15);
-      const DOUGH = '#c8742e';
+      const DOUGH = '#e8944a';
       const ICING = C.white;
       const leg = (sd, a) => {
         limb(ctx, [
@@ -1476,7 +1479,7 @@
         ], 18, DOUGH, '#ffd9a8');
         // 袖口のアイシング
         ctx.strokeStyle = ICING;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = HW.lw(3);
         ctx.beginPath();
         ctx.arc(ex, ey, 6, 0, Math.PI * 2);
         ctx.stroke();
@@ -1497,20 +1500,18 @@
       disc(ctx, 2, -122, 28, DOUGH, '#ffd9a8', 3);
       // アイシングの縁取り
       ctx.strokeStyle = ICING;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = HW.lw(2.5);
       ctx.beginPath();
       for (let k = 0; k <= 16; k++) {
         const a = (k / 16) * Math.PI * 2;
         const r = 22 + (k % 2) * 3;
         ctx.lineTo(2 + Math.cos(a) * r, -122 + Math.sin(a) * r);
       }
-      ctx.globalAlpha *= 0.5;
       ctx.stroke();
-      ctx.globalAlpha *= 2;
-      disc(ctx, -5, -128, 4, ICING);
-      disc(ctx, 11, -128, 4, ICING);
+      disc(ctx, -5, -128, 5, ICING);
+      disc(ctx, 11, -128, 5, ICING);
       ctx.strokeStyle = ICING;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = HW.lw(3);
       ctx.beginPath();
       ctx.arc(3, -118, 9, 0.2, Math.PI - 0.2);
       ctx.stroke();
@@ -1602,8 +1603,8 @@
       const sq = e.sq || 0;
       ctx.scale(1 + sq * 0.4, 1 - sq * 0.4);
       if (dance) ctx.translate(0, -Math.abs(Math.sin(t * 8)) * 12);
-      const GREEN = '#12b84a';
-      const OL = '#b6ffcb';
+      const GREEN = '#2ee06a';
+      const OL = '#d0ffdc';
       // 脚（紅白しま）
       for (const sd of [-1, 1]) {
         const a = air ? sd * 0.4 : dance ? (sd > 0 ? Math.max(0, Math.sin(t * 8)) * 1.2 : 0) : Math.sin(ph + (sd > 0 ? Math.PI : 0)) * 0.5;
@@ -1688,7 +1689,7 @@
       ctx.arc(13, -121, 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#7a2a1a';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = HW.lw(2);
       ctx.beginPath();
       ctx.arc(10, -122, 5, 0.3, Math.PI - 0.6);
       ctx.stroke();
@@ -1714,11 +1715,11 @@
   // プレゼント箱（跳ねる・ふたが開く）
   // =====================================================================
   const GIFT_COLORS = [
-    ['#ff2238', '#ffd23f'],
-    ['#12b84a', '#ff2238'],
-    ['#2a6bff', '#f4fbff'],
-    ['#b84aff', '#ffd23f'],
-    ['#ffd23f', '#ff2238'],
+    ['#ff4646', '#ffd84a'],
+    ['#2ee06a', '#ff4646'],
+    ['#4aa8ff', '#ffffff'],
+    ['#d070ff', '#ffd84a'],
+    ['#ffd84a', '#ff4646'],
   ];
   defs.present = {
     label: 'プレゼント箱',

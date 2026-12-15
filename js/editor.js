@@ -698,7 +698,9 @@
     box.appendChild(field('SE を鳴らす', st, 'sound', 'check', { rebuild: false, after: (v) => (HW.audio.enabled = v) }));
     box.appendChild(field('環境音（風）', st, 'ambient', 'check', { rebuild: false, after: (v) => { HW.audio.init(); HW.audio.setAmbient(v); } }));
     box.appendChild(field('輪郭線（メリハリ）', st, 'outline', 'check', { rebuild: false }));
+    box.appendChild(field('線の太さ', st, 'lineScale', 'range', { min: 0.5, max: 3, step: 0.1, rebuild: false }));
     box.appendChild(field('発光の強さ', st, 'glow', 'range', { min: 0, max: 2, step: 0.1, rebuild: false }));
+    box.appendChild(field('空の明るさ（0 で真っ黒）', st, 'skyLevel', 'range', { min: 0, max: 1, step: 0.05, rebuild: false }));
     box.appendChild(field('フェード(秒)', st, 'fade', 'number', { min: 0, step: 0.1, rebuild: false }));
     box.appendChild(field('ショー時に全画面', st, 'fullscreen', 'check', { rebuild: false }));
     box.appendChild(field('ショー時にカーソル非表示', st, 'hideCursor', 'check', { rebuild: false }));

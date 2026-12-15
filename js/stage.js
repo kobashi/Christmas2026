@@ -156,26 +156,26 @@
         p.max = rand(0.6, 1.3);
         p.color =
           type === 'gold'
-            ? pick(['#ffd23f', '#fff3b0', '#ffffff', '#ffb300'])
+            ? pick(['#ffd84a', '#fff3b0', '#ffffff', '#ffc21a'])
             : type === 'ice'
             ? pick(['#bff6ff', '#3df2ff', '#ffffff', '#9fd8ff'])
-            : pick(['#ffd23f', '#ff2238', '#19e05a', '#ffffff', '#3df2ff']);
-        p.size = rand(3, 7) * scale;
+            : pick(['#ffd84a', '#ff4646', '#3dff6e', '#ffffff', '#3df2ff']);
+        p.size = rand(5, 9) * scale; // 低輝度投影で見えるよう大きめ
         p.shape = 'spark';
       } else if (type === 'snow') {
         p.vx = rand(-40, 40);
         p.vy = rand(-90, -20);
         p.max = rand(1, 2);
         p.color = '#ffffff';
-        p.size = rand(2, 5) * scale;
+        p.size = rand(4, 7) * scale;
         p.shape = 'dot';
         p.g = 120;
       } else if (type === 'confetti') {
         p.vx = rand(-220, 220);
         p.vy = rand(-420, -160);
         p.max = rand(1.2, 2.2);
-        p.color = pick(['#ff2238', '#19e05a', '#ffd23f', '#3df2ff', '#ff2bd6', '#ffffff']);
-        p.size = rand(5, 9) * scale;
+        p.color = pick(['#ff4646', '#3dff6e', '#ffd84a', '#3df2ff', '#ff5ce0', '#ffffff']);
+        p.size = rand(9, 14) * scale;
         p.shape = 'rect';
         p.g = 520;
       } else if (type === 'note') {
@@ -183,22 +183,22 @@
         p.vy = rand(-90, -60);
         p.max = rand(1.4, 2.2);
         p.color = pick(['#ffd23f', '#ffffff', '#bff6ff']);
-        p.size = rand(16, 24) * scale;
+        p.size = rand(30, 42) * scale;
         p.shape = 'note';
         p.vr = 0;
       } else if (type === 'smoke') {
         p.vx = rand(10, 40);
         p.vy = rand(-70, -40);
         p.max = rand(2.5, 4);
-        p.color = 'rgba(200,210,230,1)';
-        p.size = rand(12, 20) * scale;
+        p.color = '#e8f0ff';
+        p.size = rand(14, 22) * scale;
         p.shape = 'smoke';
       } else if (type === 'ember') {
         p.vx = rand(-30, 30);
         p.vy = rand(-160, -80);
         p.max = rand(0.6, 1.4);
         p.color = pick(['#ffb300', '#ff7a00', '#ffe14d']);
-        p.size = rand(2, 4) * scale;
+        p.size = rand(3.5, 6) * scale;
         p.shape = 'dot';
       } else if (type === 'bubble') {
         p.vx = rand(-15, 15);
@@ -255,7 +255,8 @@
     _background(ctx) {
       const cw = ctx.canvas.width;
       const ch = ctx.canvas.height;
-      const key = this.scene.theme + ':' + cw + 'x' + ch;
+      const sky = (HW.renderOpts && HW.renderOpts.sky) || 0;
+      const key = this.scene.theme + ':' + cw + 'x' + ch + ':' + sky;
       if (key !== this._bgKey) {
         this._bgKey = key;
         this._bg = document.createElement('canvas');
@@ -263,7 +264,7 @@
         this._bg.height = ch;
         const b = this._bg.getContext('2d');
         b.scale(cw / this.LW, ch / this.LH);
-        this.theme.build(b, this.LW, this.LH);
+        this.theme.build(b, this.LW, this.LH, sky);
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(this._bg, 0, 0);
@@ -310,9 +311,12 @@
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
         } else if (p.shape === 'smoke') {
-          ctx.globalAlpha = a * 0.25;
+          // 煙は淡く塗ると見えないので、明るい輪郭の輪で描く
+          ctx.globalAlpha = a * 0.8;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = HW.lw(2.5);
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.stroke();
         } else if (p.shape === 'rect') {
           ctx.save();
           ctx.translate(p.x, p.y);
