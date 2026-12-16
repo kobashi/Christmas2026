@@ -25,6 +25,10 @@
     guidesInShow: false,
     // 複数台のプロジェクターで分けて投影するときのガイド（MadMapper で切り出す範囲の目安）
     projectors: { count: 3, dir: 'h', overlap: 0.12, show: true },
+    // 面ごとの明るさ補正（投写角・距離の違いによる明るさの差を合わせる）
+    //  lc/lo = 左の面の 角側 / 外側、rc/ro = 右の面の 角側 / 外側。1 = そのまま
+    faces: { lc: 1, lo: 1, rc: 1, ro: 1 },
+    testPattern: false, // 明るさ確認パターンを表示（現場での調整用）
     // 建物の参考写真（編集画面にだけ重ねる下絵。4 隅を指定して正面に補正）
     ref: { src: '', show: true, opacity: 0.5, corners: [[0, 0], [1, 0], [1, 1], [0, 1]] },
   });
@@ -182,6 +186,7 @@
     p.settings = Object.assign(ds, p.settings || {});
     p.settings.projectors = Object.assign(HW.defaultSettings().projectors, p.settings.projectors || {});
     p.settings.ref = Object.assign(HW.defaultSettings().ref, p.settings.ref || {});
+    p.settings.faces = Object.assign(HW.defaultSettings().faces, p.settings.faces || {});
     // v1 → v2: テーマに焼き込まれていた背景をオブジェクトとして各シーンの最背面に追加
     if (!p.version || p.version < 2) {
       const LW = Math.round((HW.LOGICAL_H * p.settings.width) / p.settings.height);

@@ -168,6 +168,11 @@
     App.stage.render(ctx, App.renderOpts());
     const s = App.canvas.height / HW.LOGICAL_H;
     ctx.setTransform(s, 0, 0, s, 0, 0);
+    const st = App.project.settings;
+    // 明るさ確認パターン（現場で面ごとの明るさを合わせるとき）
+    if (st.testPattern) HW.mapping.drawTestPattern(ctx, st, App.project.layout, App.LW(), HW.LOGICAL_H);
+    // 面ごとの明るさ補正（投写角による差を合わせる）
+    HW.mapping.applyFaceGain(ctx, st, App.project.layout, App.LW(), HW.LOGICAL_H);
     // マスク（投影しない範囲）は全ての描画の上に黒で重ねる
     HW.mapping.drawMasks(ctx, App.project.layout);
     if (App.mode === 'show') {
@@ -176,6 +181,7 @@
         ctx.fillStyle = `rgba(0,0,0,${a})`;
         ctx.fillRect(0, 0, App.LW(), HW.LOGICAL_H);
       }
+      App.drawGainHud(ctx);
       if (App.show.guides && HW.editor) {
         HW.editor.drawGuides(ctx, true);
         HW.mapping.drawProjectors(ctx, App.project.settings, App.LW(), HW.LOGICAL_H);
@@ -208,6 +214,23 @@
     else if (k === 'ArrowLeft') App.showStep(-1);
     else if (k === ' ') App.show.paused = !App.show.paused;
     else if (k === 'g' || k === 'G') App.show.guides = !App.show.guides;
+    else if (k === 'b' || k === 'B') {
+      // 明るさ確認パターン
+      App.project.settings.testPattern = !App.project.settings.testPattern;
+      gainHud(App.show.gainKey);
+    } else if (k >= '1' && k <= '4') {
+      // 調整する明るさを選ぶ（1 左の面・角側 / 2 左の面・外側 / 3 右の面・角側 / 4 右の面・外側）
+      App.show.gainKey = ['lc', 'lo', 'rc', 'ro'][Number(k) - 1];
+      gainHud(App.show.gainKey);
+    } else if (k === 'ArrowUp' || k === 'ArrowDown' || k === '+' || k === '-' || k === ';') {
+      const key = App.show.gainKey || 'lc';
+      const F = App.project.settings.faces;
+      const d = k === 'ArrowUp' || k === '+' || k === ';' ? 0.05 : -0.05;
+      F[key] = Math.round(Math.min(1.5, Math.max(0.3, (Number(F[key]) || 1) + d)) * 100) / 100;
+      App.show.gainKey = key;
+      gainHud(key);
+      App.changed({});
+    }
     else if (k === 'f' || k === 'F') {
       App.toggleFullscreen();
     } else if (k === 'm' || k === 'M') {
@@ -216,6 +239,32 @@
     } else return;
     ev.preventDefault();
   });
+  // 明るさ調整中の表示（数秒で消える）
+  let gainHudT = 0;
+  function gainHud(key) {
+    App.show.gainKey = key || 'lc';
+    gainHudT = performance.now() + 4000;
+  }
+  App.drawGainHud = function (ctx) {
+    if (App.mode !== 'show' || performance.now() > gainHudT) return;
+    const F = App.project.settings.faces;
+    const names = { lc: '1 左の面・角側', lo: '2 左の面・外側', rc: '3 右の面・角側', ro: '4 右の面・外側' };
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(30, 30, 560, 250);
+    ctx.font = '600 30px system-ui, sans-serif';
+    ctx.textBaseline = 'top';
+    let y = 46;
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('面ごとの明るさ（1〜4 で選択 / ↑↓ で調整 / B: 確認パターン）', 46, y, 528);
+    y += 46;
+    for (const k of ['lc', 'lo', 'rc', 'ro']) {
+      ctx.fillStyle = k === App.show.gainKey ? '#ffd84a' : '#fff';
+      ctx.fillText(`${k === App.show.gainKey ? '▶ ' : '　'}${names[k]}  ${Number(F[k]).toFixed(2)}`, 46, y);
+      y += 44;
+    }
+    ctx.restore();
+  };
   window.addEventListener('pointerdown', () => HW.audio.init());
   window.addEventListener('mousemove', () => App.mode === 'show' && showHint());
   window.addEventListener('resize', () => App.layout());

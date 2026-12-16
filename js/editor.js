@@ -860,21 +860,136 @@
     box.appendChild(field('ショー時も領域を表示', st, 'guidesInShow', 'check', { rebuild: false }));
   }
 
-  // 3D 錯視の視点の設定欄
+  // 3D 錯視の視点の設定欄（寸法はメートル。上から見た図で観覧地点をドラッグできる）
   function viewFields(box) {
     const v = App.project.layout.view;
-    const re = { rebuild: false, after: () => E.refresh({ sel: true }) };
-    box.appendChild(field('建物の角の位置 X', v, 'corner', 'number', re));
-    box.appendChild(field('見る向き（0°=左の面の正面 / 90°=右の面の正面）', v, 'angle', 'range', { min: 1, max: 89, step: 1, rebuild: false }));
-    box.appendChild(field('角からの距離（画面の高さの何倍）', v, 'dist', 'range', { min: 0.8, max: 8, step: 0.1, rebuild: false }));
-    box.appendChild(field('目の高さ Y', v, 'eye', 'number', re));
+    const diag = viewDiagram(v);
+    const after = () => diag.draw();
+    const num = (label, key, step) => field(label, v, key, 'number', { rebuild: false, step, after });
+    box.appendChild(diag.el);
+    box.appendChild(diag.info);
+    box.appendChild(field('建物の角の位置 X（px）', v, 'corner', 'number', { rebuild: false, after: () => (after(), E.refresh({ sel: true })) }));
+    box.appendChild(field('見る向き（0°=左の面の正面 / 90°=右の面の正面）', v, 'angle', 'range', { min: 1, max: 89, step: 1, rebuild: false, after }));
+    box.appendChild(num('角からの水平距離（m）', 'distM', 0.5));
+    box.appendChild(num('観覧者の目の高さ（地上から m）', 'eyeH', 0.1));
+    box.appendChild(num('キャンバスの高さ＝壁の高さ（m）', 'wallH', 0.1));
+    box.appendChild(num('キャンバス下端の地上高（m）', 'baseH', 0.1));
     box.appendChild(field('角と目の高さを表示', v, 'show', 'check', { rebuild: false }));
     box.appendChild(
       el('div', {
         class: 'muted',
-        text: '3D 錯視は、ここで決めた 1 つの位置から見たときに立体に見えます。観客が一番多く立つ場所に合わせてください（プロジェクターの位置ではありません）。角の線はキャンバス上でドラッグしても動かせます。',
+        text: '3D 錯視は、この観覧地点から見たときに立体に見えます。上の図の ● をドラッグして位置を決められます。壁の高さ・地上高は、キャンバスに映す範囲（例: 2 階の床〜3 階の上端）の実寸を入れてください。',
       })
     );
+  }
+
+  // 上から見た図：建物の角・2 つの面・観覧地点
+  function viewDiagram(v) {
+    const W = 300;
+    const H = 230;
+    const cv = el('canvas', { width: W * 2, height: H * 2, style: `width:${W}px;height:${H}px;background:#0b0b14;border-radius:6px;cursor:crosshair;touch-action:none;display:block;margin:4px 0` });
+    const info = el('div', { class: 'muted' });
+    const ctx = cv.getContext('2d');
+    const O = { x: W * 0.42, y: H * 0.3 }; // 角の位置（図の中）
+    let k = 6; // 1m あたりの px
+    const faceM = () => {
+      const V = HW.makeView(v, App.LW(), HW.LOGICAL_H);
+      return { L: Math.max(0, V.cx / V.ppm), R: Math.max(0, (App.LW() - V.cx) / V.ppm), V };
+    };
+    const fitScale = () => {
+      const f = faceM();
+      const need = Math.max(Number(v.distM) * 1.15, f.L, f.R, 8);
+      k = Math.min((W - O.x - 14) / need, (H - O.y - 14) / need, (O.x - 10) / Math.max(f.L, 1), (O.y - 10) / Math.max(f.R, 1));
+    };
+    const draw = () => {
+      if (!E.diagDrag) fitScale();
+      const f = faceM();
+      const th = (clamp(Number(v.angle), 1, 89) * Math.PI) / 180;
+      const vx = O.x + Number(v.distM) * Math.sin(th) * k;
+      const vy = O.y + Number(v.distM) * Math.cos(th) * k;
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      // 建物（左上側）
+      ctx.fillStyle = '#2a2a3a';
+      ctx.fillRect(O.x - f.L * k, O.y - f.R * k, f.L * k, f.R * k);
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ffd84a';
+      ctx.beginPath();
+      ctx.moveTo(O.x - f.L * k, O.y);
+      ctx.lineTo(O.x, O.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#3df2ff';
+      ctx.beginPath();
+      ctx.moveTo(O.x, O.y);
+      ctx.lineTo(O.x, O.y - f.R * k);
+      ctx.stroke();
+      ctx.fillStyle = '#ff5ce0';
+      ctx.beginPath();
+      ctx.arc(O.x, O.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      // 視線
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(O.x - f.L * k, O.y);
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(O.x, O.y - f.R * k);
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(O.x, O.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 観覧地点
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(vx, vy, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillStyle = '#ffd84a';
+      ctx.textAlign = 'center';
+      ctx.fillText(`左の面 ${f.L.toFixed(1)}m`, O.x - (f.L * k) / 2, O.y + 14);
+      ctx.fillStyle = '#3df2ff';
+      ctx.save();
+      ctx.translate(O.x + 12, O.y - (f.R * k) / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillText(`右の面 ${f.R.toFixed(1)}m`, 0, 0);
+      ctx.restore();
+      ctx.fillStyle = '#fff';
+      ctx.fillText('観覧地点', vx, vy + 20);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9a9aa8';
+      ctx.fillText('上から見た図（● をドラッグ）', 6, H - 8);
+      const below = Number(v.baseH) - Number(v.eyeH);
+      info.textContent =
+        `距離 ${Number(v.distM).toFixed(1)}m・向き ${Math.round(v.angle)}°／左の面まで ${(Number(v.distM) * Math.cos(th)).toFixed(1)}m、右の面まで ${(Number(v.distM) * Math.sin(th)).toFixed(1)}m（各面からの垂直距離）／` +
+        (below > 0 ? `目の高さはキャンバス下端の ${below.toFixed(1)}m 下（見上げ）` : `目の高さはキャンバス下端から ${(-below).toFixed(1)}m 上`);
+    };
+    const pick = (ev) => {
+      const r = cv.getBoundingClientRect();
+      const dx = Math.max(0.05, (ev.clientX - r.left - O.x) / k);
+      const dy = Math.max(0.05, (ev.clientY - r.top - O.y) / k);
+      v.distM = Math.round(Math.hypot(dx, dy) * 10) / 10;
+      v.angle = Math.round(clamp((Math.atan2(dx, dy) * 180) / Math.PI, 1, 89));
+      draw();
+    };
+    cv.onpointerdown = (ev) => {
+      App.snapshot();
+      E.diagDrag = true;
+      cv.setPointerCapture(ev.pointerId);
+      pick(ev);
+    };
+    cv.onpointermove = (ev) => E.diagDrag && pick(ev);
+    cv.onpointerup = () => {
+      if (!E.diagDrag) return;
+      E.diagDrag = false;
+      App.changed({});
+      renderMapProps();
+      if (E.sel && E.sel.type === 'corner') E.refresh({ sel: true });
+    };
+    draw();
+    return { el: cv, info, draw };
   }
 
   // ================= 建物合わせ（参考写真・プロジェクター分割） =================
@@ -924,7 +1039,31 @@
       box.appendChild(field('写真の濃さ', ref, 'opacity', 'range', { min: 0, max: 1, step: 0.05, rebuild: false }));
     }
 
-    box.appendChild(el('div', { class: 'sub', text: '3D 錯視の視点（建物の角をはさむ 2 面に投影）' }));
+    box.appendChild(el('div', { class: 'sub', text: '面ごとの明るさ（投写角による差を合わせる）' }));
+    const F = st.faces;
+    const g = (label, key) => field(label, F, key, 'range', { min: 0.3, max: 1.5, step: 0.05, rebuild: false });
+    box.appendChild(g('左の面・角側', 'lc'));
+    box.appendChild(g('左の面・外側', 'lo'));
+    box.appendChild(g('右の面・角側', 'rc'));
+    box.appendChild(g('右の面・外側', 'ro'));
+    box.appendChild(field('明るさ確認パターンを表示', st, 'testPattern', 'check', { rebuild: false }));
+    box.appendChild(
+      el('div', {
+        class: 'muted',
+        text: '1 より小さいと暗く、大きいと明るくします。プロジェクターの最大の明るさは超えられないので、明るく見える面を下げて暗い面に合わせるのが基本です。確認パターンを投影し、観覧地点から見て灰色がそろうように合わせてください（パターンはショーでも表示されます。終わったら必ずオフに）。',
+      })
+    );
+    box.appendChild(
+      el('div', { class: 'row' }, [
+        btn('明るさ補正をリセット', () => {
+          App.snapshot();
+          Object.assign(st.faces, { lc: 1, lo: 1, rc: 1, ro: 1 });
+          App.changed({ all: true });
+        }),
+      ])
+    );
+
+    box.appendChild(el('div', { class: 'sub', text: '3D 錯視の観覧地点（建物の角をはさむ 2 面に投影）' }));
     viewFields(box);
 
     box.appendChild(el('div', { class: 'sub', text: 'プロジェクター分割（MadMapper で切り出す範囲の目安）' }));

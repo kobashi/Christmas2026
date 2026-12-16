@@ -4,7 +4,10 @@
 //  立体に見えるように描く。キャンバスは 2 つの面を角で開いて並べたもの（展開図）と考える。
 //
 //  視点の置き方（上から見た図。角が原点、左の面は角から左へ、右の面は角から奥へ伸びる）:
-//    視点は角から距離 R、向き θ（0°=左の面の正面 … 90°=右の面の正面）にいる。
+//    視点は角から水平距離 R、向き θ（0°=左の面の正面 … 90°=右の面の正面）にいる。
+//    寸法はメートルで指定し、「キャンバスの高さ = 壁の高さ（m）」から 1m あたりのピクセル数を求める。
+//    目の高さは地面からの高さで指定し、キャンバス下端の地上高との差からキャンバス上の Y を求める
+//    （地上から見上げる場合、目の高さはキャンバスより下＝Y が画面の高さより大きくなる）。
 //    左の面: 視点の真正面の点 F = (角x + R·sinθ, 目の高さ)、壁までの距離 D = R·cosθ
 //    右の面: 視点の真正面の点 F = (角x − R·cosθ, 目の高さ)、壁までの距離 D = R·sinθ
 //  壁から z だけ手前に出た点 P は、視点から見ると壁の上の
@@ -18,21 +21,30 @@
   const { hash: hs, clamp, smooth } = HW.util;
 
   // ---------------- 視点と投影 ----------------
-  HW.defaultView = () => ({ corner: 860, angle: 50, dist: 2.5, eye: 320, show: true });
+  //  corner : キャンバス上の建物の角の X（px）
+  //  angle  : 見る向き（度）。0 = 左の面の正面、90 = 右の面の正面
+  //  distM  : 角から観覧地点までの水平距離（m）
+  //  wallH  : キャンバスの高さに当たる壁の高さ（m）。例: 2 階の床〜3 階の上端
+  //  baseH  : キャンバス下端の地上からの高さ（m）。例: 2 階の床の高さ
+  //  eyeH   : 観覧者の目の高さ（地上から m）
+  HW.defaultView = () => ({ corner: 860, angle: 45, distM: 20, wallH: 7.5, baseH: 4, eyeH: 1.6, show: true });
 
   // layout.view と論理サイズから、各面の F・D を求める
   HW.makeView = function (v, LW, LH) {
     v = Object.assign(HW.defaultView(), v || {});
-    const R = Math.max(0.3, Number(v.dist) || 2.5) * LH;
+    const ppm = LH / Math.max(0.5, Number(v.wallH) || 7.5); // 1m あたりの px
+    const R = Math.max(0.5, Number(v.distM) || 20) * ppm;
     const th = (clamp(Number(v.angle), 1, 89) * Math.PI) / 180;
     const cx = Number(v.corner);
-    const eye = Number(v.eye);
+    const eye = LH - ((Number(v.eyeH) || 0) - (Number(v.baseH) || 0)) * ppm;
     return {
       cx,
       L: { fx: cx + R * Math.sin(th), fy: eye, D: R * Math.cos(th) },
       R: { fx: cx - R * Math.cos(th), fy: eye, D: R * Math.sin(th) },
       LW,
       LH,
+      ppm,
+      eye,
     };
   };
 
