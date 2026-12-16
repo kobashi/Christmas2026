@@ -218,6 +218,7 @@
       // 明るさ確認パターン
       App.project.settings.testPattern = !App.project.settings.testPattern;
       gainHud(App.show.gainKey);
+      App.changed({});
     } else if (k >= '1' && k <= '4') {
       // 調整する明るさを選ぶ（1 左の面・角側 / 2 左の面・外側 / 3 右の面・角側 / 4 右の面・外側）
       App.show.gainKey = ['lc', 'lo', 'rc', 'ro'][Number(k) - 1];
