@@ -80,9 +80,10 @@
     label: 'クリスマスツリー',
     w: 260,
     h: 400,
-    params: { fill: '#19b04a', rim: '#b4ffc8', mode: 0 },
+    params: { fill: '#19b04a', rim: '#b4ffc8', mode: 0, lit: 1 },
     draw(ctx, p, t) {
       const pr = P(p);
+      const lit = pr.lit === undefined || Number(pr.lit) > 0; // 0 = 電飾と星がまだない木
       const mode = Number(pr.mode) || 0;
       // 幹と鉢
       ctx.fillStyle = '#6a3a14';
@@ -139,10 +140,11 @@
         for (let k = 0; k < n; k++) {
           const x = -hw * 0.8 + (k / Math.max(1, n - 1)) * hw * 1.6;
           const yy = y + (hs(i * 7.1) - 0.5) * 24;
-          bulb(ctx, x, yy, 9, BULBS[i % BULBS.length], blink(t, i, p.seed, mode));
+          bulb(ctx, x, yy, 9, BULBS[i % BULBS.length], lit ? blink(t, i, p.seed, mode) : 0.2);
           i++;
         }
       }
+      if (!lit) return;
       // 星
       ctx.save();
       ctx.translate(0, -352);
@@ -494,6 +496,77 @@
         }
         x += cw;
       }
+    },
+  };
+
+  // 字幕（物語の言葉）。横幅に収まる大きさで 1 行に描く
+  defs.caption = {
+    label: '字幕',
+    w: 600,
+    h: 98,
+    ownFade: true,
+    params: { text: 'しずかな よる', color: '#ffffff' },
+    draw(ctx, p) {
+      const text = P(p).text || '';
+      const col = P(p).color || C.white;
+      let px = 58;
+      const font = () => (ctx.font = `800 ${px}px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", sans-serif`);
+      font();
+      const w = ctx.measureText(text).width;
+      if (w > 570) {
+        px *= 570 / w;
+        font();
+      }
+      ctx.globalAlpha = p.vis === undefined ? 1 : p.vis;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      HW.glow(ctx, C.gold, 16);
+      ctx.fillStyle = col;
+      ctx.fillText(text, 0, -49);
+      HW.noGlow(ctx);
+    },
+  };
+
+  // 物語の主役の星。lit 0 = 光を失った星
+  defs.herostar = {
+    label: 'ちいさな星（主役）',
+    w: 100,
+    h: 100,
+    trail: 'gold',
+    params: { color: '#ffd84a', lit: 1 },
+    draw(ctx, p, t) {
+      const lit = Number(P(p).lit) > 0;
+      const col = P(p).color || C.gold;
+      ctx.translate(0, -50);
+      ctx.rotate(Math.sin(t * 1.6) * 0.12);
+      if (lit) HW.glow(ctx, col, 40 + 15 * Math.sin(t * 3));
+      star(ctx, 0, 0, 48, 5, 0.52);
+      ctx.fillStyle = lit ? col : '#000';
+      ctx.fill();
+      HW.noGlow(ctx);
+      ctx.strokeStyle = lit ? '#fff6c0' : '#9cb4d8';
+      ctx.lineWidth = HW.lw(3);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      // 顔（光を失うと目を閉じる）
+      ctx.strokeStyle = ctx.fillStyle = lit ? '#3a2400' : '#9cb4d8';
+      ctx.lineWidth = HW.lw(2.5);
+      ctx.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        if (lit) {
+          ctx.arc(s * 12, -2, 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.moveTo(s * 12 - 5, 0);
+          ctx.lineTo(s * 12 + 5, 0);
+          ctx.stroke();
+        }
+      }
+      ctx.beginPath();
+      if (lit) ctx.arc(0, 6, 8, 0.2, Math.PI - 0.2);
+      else ctx.arc(0, 18, 6, Math.PI + 0.3, -0.3);
+      ctx.stroke();
     },
   };
 

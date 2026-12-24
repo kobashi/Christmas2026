@@ -183,13 +183,15 @@
       if (u >= prev ? prev < x && u >= x : prev < x || u >= x) w.sfx(p, name, { gain, pan: ((p.x / w.LW) * 2 - 1) * 0.8 });
     }
   }
+  // 台本で現れるものは周期の頭から、そうでないものは 1 つずつずらして動かす
+  const lag = (p, k) => (p.item && p.item.at !== undefined ? 0 : p.seed * k);
   const holeCycle = (p, t) => {
     const period = Math.max(6, Number(P(p).period) || 12);
-    return { period, u: (t + p.seed * 3) % period };
+    return { period, u: (t + lag(p, 3)) % period };
   };
   const cubeCycle = (p, t) => {
     const period = Math.max(6, Number(P(p).period) || 10);
-    return { period, u: (t + p.seed * 5) % period };
+    return { period, u: (t + lag(p, 5)) % period };
   };
 
   // =====================================================================

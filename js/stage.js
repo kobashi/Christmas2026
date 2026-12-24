@@ -3,6 +3,35 @@
   const HW = window.HW;
   const { rand, approach } = HW.util;
 
+  // ---------- 台本（時間で現れる・決まった道を動く・きっかけの効果） ----------
+  //  item.at / until : 現れる・消える時刻（秒）。fx / fxDur : 現れ方と、かける秒数
+  //    fx: 'pop'（ふくらむ）/ 'grow'（下から伸びる）/ 'spread'（中心から広がる）/ 'cut'（一瞬）
+  //  item.path : [{ t, x, y, s? }] キャラや小物が通る道。s はそこから取るステート名。
+  //    最後の点に着いたキャラは、hold: true でなければ自由に動き出す
+  //  scene.cues : [{ t, se, fx, x, y, n, gain }] 効果音と、粒子（紙吹雪など）を出すきっかけ
+  const WALK = { snowman: 'slide', reindeer: 'walk', penguin: 'waddle', gingerbread: 'walk', elf: 'walk', present: 'hop' };
+
+  // 今どれだけ見えているか 0..1
+  function shown(item, t) {
+    if (item.at === undefined && item.until === undefined) return 1;
+    const dur = item.fx === 'cut' ? 0 : Number(item.fxDur) || 0.6;
+    const ramp = (a) => (dur ? Math.max(0, Math.min(1, a / dur)) : a >= 0 ? 1 : 0);
+    const a = item.at ? ramp(t - item.at) : 1;
+    const b = item.until ? (t >= item.until ? 0 : dur ? ramp(item.until - t) : 1) : 1;
+    return Math.min(a, b);
+  }
+
+  // 道の上の位置
+  function onPath(path, t) {
+    let i = 0;
+    while (i < path.length - 1 && path[i + 1].t <= t) i++;
+    const a = path[i];
+    const b = path[i + 1];
+    if (!b || t <= a.t) return { x: a.x, y: a.y, i, moving: false };
+    const u = HW.util.smooth((t - a.t) / (b.t - a.t));
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, i, moving: Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 2 };
+  }
+
   class Stage {
     constructor() {
       this.physics = new HW.Physics();
@@ -35,10 +64,14 @@
       this.physics.setLayout(HW.mapping.physicsLayout(project.layout), LW, HW.LOGICAL_H);
       this.layoutRef = project.layout;
       this.scene = scene;
+      // 字幕の文字を先に読み込んでおく（出た瞬間に別のフォントで見えないように）
+      const words = project.scenes.flatMap((s) => s.items.filter((it) => it.type === 'caption').map((it) => (it.params && it.params.text) || '')).join('');
+      if (words && document.fonts) document.fonts.load('800 40px "M PLUS Rounded 1c"', words).catch(() => {});
       this.theme = HW.themes[scene.theme] || HW.themes.black;
       this.themeState = {};
       this.theme.init(this.themeState, LW, HW.LOGICAL_H);
       this.time = 0;
+      this.scripted = false; // 台本どおりに出し入れするか（編集中の静止表示では全部見せる）
       this.particles = [];
       const wasAudible = this.audible;
       this.audible = false; // 初期化中に鳴らさない
@@ -115,7 +148,7 @@
         sound: item.sound !== false,
         // 位置を動かしても形が変わらないよう、ID から決める
         seed: HW.util.hash([...String(item.id)].reduce((a, c) => a + c.charCodeAt(0) * 7.13, 0)),
-        t: rand(0, 10),
+        t: item.at === undefined ? rand(0, 10) : 0, // 台本で現れるものは、動きも頭から始める
       };
     }
 
@@ -212,12 +245,59 @@
       this.particles.push(p);
     }
 
+    // 道に沿って動かす。まだ道の途中なら true
+    _follow(d, dt) {
+      const path = d.item.path;
+      if (!path || !path.length || d.released) return false;
+      const p = onPath(path, this.time);
+      const dx = p.x - d.x;
+      if (d.kind === 'char') {
+        d.vx = dt ? dx / dt : 0;
+        d.vy = dt ? (p.y - d.y) / dt : 0;
+        if (Math.abs(dx) > 0.2) d.facing = dx > 0 ? 1 : -1;
+        const want = p.moving ? WALK[d.type] || d.def.initial : path[p.i].s || d.def.initial;
+        if (d.fsm.name !== want) d.fsm.set(want);
+        d.stateT += dt;
+        d.onGround = d.gravity;
+        d.walkPh += (Math.abs(d.vx) * dt) / (14 * d.scale);
+        if (d.type === 'sleigh' && p.moving && Math.random() < dt * 35) this.addParticle(d.x - d.facing * d.w * 0.5, d.y - d.h * 0.15, 'gold');
+      } else if (p.moving && d.def.trail && Math.random() < dt * 40) this.addParticle(d.x, d.y - d.dh / 2, d.def.trail, 0.8);
+      d.x = p.x;
+      d.y = p.y;
+      if (d.kind === 'char' && !d.item.hold && this.time >= path[path.length - 1].t) {
+        d.released = true;
+        d.vx = d.vy = 0;
+        d.fsm.set(d.def.initial);
+        return false;
+      }
+      return true;
+    }
+
+    _cues(t0, t1) {
+      for (const c of this.scene.cues || []) {
+        if (c.t < t0 || c.t >= t1) continue;
+        const x = c.x === undefined ? this.LW / 2 : c.x;
+        if (c.se) this.sfx(null, c.se, { cooldown: 0, gain: c.gain, pan: ((x / this.LW) * 2 - 1) * 0.8 });
+        if (c.fx) for (let i = 0; i < (c.n || 30); i++) this.addParticle(x + rand(-20, 20), c.y + rand(-20, 20), c.fx);
+      }
+    }
+
     update(dt, simulate) {
+      const t0 = this.time;
       this.time += dt;
+      this.scripted = simulate;
+      if (simulate) this._cues(t0, this.time);
       const w = this.world;
       if (simulate && this.theme.tick) this.theme.tick(this.themeState, w, dt);
       for (const d of this.drawList) {
+        const vis = simulate ? shown(d.item, this.time) : 1;
+        if (!vis) continue; // 出番の前後は動かさない
         d.t += dt;
+        const led = simulate && this._follow(d, dt);
+        if (led && d.kind === 'char') {
+          d.visFacing = approach(d.visFacing, d.facing, dt * 7);
+          continue;
+        }
         if (d.kind === 'prop') {
           if (simulate && d.def.update) d.def.update(d, w, dt);
           continue;
@@ -287,23 +367,46 @@
       };
       for (const d of this.drawList) {
         if (!frontDone && !d.bg) front();
-        if (d.def.drawWorld) d.def.drawWorld(ctx, d);
-        if (d.def.world) {
-          // 3D 錯視などはワールド座標で直接描く
+        const vis = this.scripted ? shown(d.item, this.time) : 1;
+        if (!vis) continue;
+        d.vis = vis;
+        const fx = vis < 1 && !d.def.ownFade ? d.item.fx || 'pop' : '';
+        if (fx === 'spread' || fx === 'grow' || (fx === 'pop' && d.def.world)) {
+          // 見える範囲を広げながら現す
           ctx.save();
-          d.def.draw(ctx, d, d.t);
-          ctx.restore();
-          continue;
+          ctx.beginPath();
+          if (fx === 'grow') ctx.rect(d.x - d.dw, d.y - d.dh * 1.1 * vis, d.dw * 2, d.dh * 1.1 * vis + 20);
+          else ctx.arc(d.x, d.def.world ? Math.min(d.y, this.LH) : d.y - d.dh / 2, this.LW * vis, 0, Math.PI * 2);
+          ctx.clip();
         }
-        ctx.save();
-        ctx.translate(d.x, d.y);
-        const vf = d.visFacing;
-        const fx = (vf < 0 ? -1 : 1) * Math.max(0.08, Math.abs(vf));
-        ctx.scale(d.scale * fx, d.scale);
-        d.def.draw(ctx, d, d.t);
-        ctx.restore();
+        this._drawItem(ctx, d, fx === 'pop' ? vis : 1);
+        if (fx === 'spread' || fx === 'grow' || (fx === 'pop' && d.def.world)) ctx.restore();
       }
       if (!frontDone) front();
+      this._drawParticles(ctx);
+    }
+
+    // k: ふくらみながら現れるときの大きさ（少し行き過ぎてから戻る）
+    _drawItem(ctx, d, k) {
+      if (d.def.drawWorld) d.def.drawWorld(ctx, d);
+      if (d.def.world) {
+        // 3D 錯視などはワールド座標で直接描く
+        ctx.save();
+        d.def.draw(ctx, d, d.t);
+        ctx.restore();
+        return;
+      }
+      const size = d.scale * (k < 1 ? k * (1 + 0.8 * Math.sin(k * Math.PI) * k) : 1);
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      const vf = d.visFacing;
+      const fx = (vf < 0 ? -1 : 1) * Math.max(0.08, Math.abs(vf));
+      ctx.scale(size * fx, size);
+      d.def.draw(ctx, d, d.t);
+      ctx.restore();
+    }
+
+    _drawParticles(ctx) {
       ctx.save();
       for (const p of this.particles) {
         const a = 1 - p.life / p.max;

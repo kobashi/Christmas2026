@@ -321,7 +321,12 @@
   window.addEventListener('DOMContentLoaded', () => {
     App.canvas = document.getElementById('stage');
     App.ctx = App.canvas.getContext('2d');
-    App.project = HW.store.load();
+    // ?story: 会場用の物語を、保存データに触れずに開く
+    const story = new URLSearchParams(location.search).has('story');
+    if (story) {
+      HW.store.save = () => {};
+      App.project = HW.applyVenue(HW.defaultProject());
+    } else App.project = HW.store.load();
     App.applySettings();
     App.rebuild();
     if (HW.editor) HW.editor.init();

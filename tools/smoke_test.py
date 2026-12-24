@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parent.parent
 JS_RUN = '''() => {
   const HW = window.HW, App = HW.app, out = { scenes: [] };
   localStorage.clear();
-  App.project = HW.defaultProject();
-  // 1) 各シーンを 40 秒分シミュレーション
+  App.project = HW.applyVenue(HW.defaultProject()); // 会場の物語 6 幕＋汎用シーン
+  // 1) 各シーンを 47 秒分シミュレーション
   App.project.scenes.forEach((sc, i) => {
     App.sceneIndex = i; App.rebuild();
-    for (let k = 0; k < 2400; k++) {
+    for (let k = 0; k < 2820; k++) {
       App.stage.update(1 / 60, true);
       if (k % 300 === 0) App.stage.render(App.ctx, App.renderOpts());
     }
@@ -53,7 +53,7 @@ JS_RUN = '''() => {
   return out;
 }'''
 
-JS_SHOT = '''(i) => { const App = HW.app; App.project = HW.defaultProject(); App.sceneIndex = i; App.rebuild();
+JS_SHOT = '''(i) => { const App = HW.app; App.project = HW.applyVenue(HW.defaultProject()); App.sceneIndex = i; App.rebuild();
   for (let k = 0; k < 360; k++) App.stage.update(1 / 60, true);
   App.stage.render(App.ctx, App.renderOpts()); return App.canvas.toDataURL('image/jpeg', 0.85); }'''
 

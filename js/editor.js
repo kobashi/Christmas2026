@@ -28,7 +28,7 @@
     return type === 'item' ? App.scene().items : type === 'zone' ? L.zones : type === 'mask' ? L.masks : L.obstacles;
   };
   const COLOR_KEYS = ['color', 'rim', 'fill', 'light', 'vine', 'wall', 'ribbon'];
-  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ', wall: '壁の色（照らす色）', ribbon: 'リボンの色', depth: '奥行き・飛び出し量', period: '周期（秒）', cols: '列', rows: '行', width: '帯の幅', shade: '右の面の明るさ', speed: '速さ', motion: '動き（0:波 1:ランダム 2:波紋 3:BGMのメロディ）' };
+  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', lit: '光（0:なし 1:あり）', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ', wall: '壁の色（照らす色）', ribbon: 'リボンの色', depth: '奥行き・飛び出し量', period: '周期（秒）', cols: '列', rows: '行', width: '帯の幅', shade: '右の面の明るさ', speed: '速さ', motion: '動き（0:波 1:ランダム 2:波紋 3:BGMのメロディ）' };
 
   // ================= 初期化 =================
   E.init = function () {
@@ -1027,6 +1027,19 @@
     box.innerHTML = '';
     const st = App.project.settings;
     const ref = st.ref;
+    box.appendChild(el('div', { class: 'sub', text: '会場の配置（テラスの下・塔の 2 面・2 階の壁。ガラスはマスク）' }));
+    box.appendChild(
+      el('div', { class: 'row' }, [
+        btn('名古屋文理大の配置を入れる', () => {
+          if (!confirm('領域・障害物・マスク・3D 錯視の視点を会場用に置き換え、会場用の物語（6 幕）を先頭に追加します。\n今あるシーンは残りますが、ショーではオフになります。（元に戻すで取り消せます）')) return;
+          App.snapshot();
+          HW.applyVenue(App.project);
+          App.sceneIndex = 0;
+          E.select(null);
+          App.changed({ rebuild: true, all: true });
+        }),
+      ])
+    );
     box.appendChild(el('div', { class: 'sub', text: '参考写真（編集画面だけに表示。投影位置から撮った写真がおすすめ）' }));
     const fileIn = $('fileRef');
     fileIn.onchange = (ev) => {
@@ -1135,6 +1148,24 @@
         box.appendChild(el('div', { class: 'muted', text: def.cat === 'air' ? '空中キャラ：共通/空中領域を移動' : '地上キャラ：共通/地上領域を移動（重力あり）' }));
       box.appendChild(field('X', r, 'x', 'number', { rebuild: false, after: syncItem }));
       box.appendChild(field('Y（足元）', r, 'y', 'number', { rebuild: false, after: syncItem }));
+      // 台本（0 = 指定なし）
+      const script = { at: r.at || 0, until: r.until || 0 };
+      const time = (label, k) =>
+        box.appendChild(field(label, script, k, 'number', { rebuild: false, min: 0, step: 0.5, after: (v) => (v > 0 ? (r[k] = v) : delete r[k], syncItem()) }));
+      time('現れる時刻（秒）', 'at');
+      time('消える時刻（秒）', 'until');
+      if (r.at || r.until) {
+        if (!r.fx) r.fx = 'pop';
+        box.appendChild(field('現れ方', r, 'fx', 'select', { rebuild: false, after: syncItem, options: [['pop', 'ふくらむ'], ['grow', '下から伸びる'], ['spread', '広がる'], ['cut', '一瞬で']] }));
+      }
+      if (r.path) {
+        box.appendChild(el('div', { class: 'muted', text: '再生中は台本の道を動きます（上の X・Y は使われません）' }));
+        box.appendChild(btn('道を外して自由に動かす', () => {
+          App.snapshot();
+          delete r.path;
+          App.changed({ rebuild: true, all: true });
+        }));
+      }
       box.appendChild(field('サイズ倍率', r, 'scale', 'number', { step: 0.05, min: 0.1, rebuild: false, after: syncItem }));
       if (def && def.stretch) {
         if (!r.sx) r.sx = 1;
