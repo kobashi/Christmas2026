@@ -10,6 +10,7 @@
     stage: new HW.Stage(),
     show: { index: 0, t: 0, phase: 'in', fadeT: 0, paused: false, guides: false },
     undoStack: [],
+    playToken: 0, // 再生を頭出しするたびに増やす（BGM を最初から鳴らす合図）
   });
 
   App.scene = () => App.project.scenes[App.sceneIndex];
@@ -17,7 +18,7 @@
 
   App.renderOpts = () => {
     const st = App.project.settings;
-    return { outline: st.outline, glow: st.glow, line: st.lineScale, sky: st.skyLevel };
+    return { outline: st.outline, glow: st.glow, line: st.lineScale, sky: st.skyLevel, beat: st.musicLights ? HW.music.beat() : null };
   };
 
   // ---------- 変更・保存・Undo ----------
@@ -51,8 +52,7 @@
     const st = App.project.settings;
     App.canvas.width = st.width;
     App.canvas.height = st.height;
-    HW.audio.enabled = st.sound;
-    HW.audio.setVolume(st.volume);
+    HW.audio.apply(st);
     HW.audio.setAmbient(st.ambient);
     App.layout();
   };
@@ -102,6 +102,7 @@
 
   App.exitShow = function () {
     App.mode = 'edit';
+    HW.audio.setMuted(false);
     document.body.classList.remove('show', 'hidecursor');
     // 全画面のまま編集に戻る（投影面を見ながら配置を合わせられるように）
     App.stage.audible = false;
@@ -114,6 +115,7 @@
     App.show.t = 0;
     App.show.phase = 'in';
     App.show.fadeT = 0;
+    App.playToken++;
     App.stage.load(App.project, App.project.scenes[App.show.index]);
   }
 
@@ -151,6 +153,28 @@
     return 0;
   }
 
+  // プレビューを頭から再生し直す
+  App.restart = function () {
+    App.playToken++;
+    App.rebuild();
+  };
+
+  // ---------- BGM ----------
+  function syncMusic() {
+    const S = App.show;
+    const show = App.mode === 'show';
+    const sc = show ? App.project.scenes[S.index] : App.scene();
+    const st = App.project.settings;
+    HW.music.sync({
+      id: sc.music,
+      token: App.playToken,
+      t: show ? S.t : App.stage.time,
+      total: Math.max(1, sc.duration) - (show ? Math.max(0, st.fade) : 0),
+      on: st.music && (show ? !S.paused : App.playing),
+      gain: show && S.phase === 'out' ? 1 - fadeAlpha() : 1,
+    });
+  }
+
   // ---------- メインループ ----------
   let last = performance.now();
   function frame(now) {
@@ -160,8 +184,9 @@
       updateShow(dt);
     } else {
       App.stage.update(dt, App.playing);
-      if (App.playing && App.stage.time >= App.scene().duration) App.rebuild(); // プレビューはシーン単体でループ
+      if (App.playing && App.stage.time >= App.scene().duration) App.restart(); // プレビューはシーン単体でループ
     }
+    syncMusic();
     const ctx = App.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -235,8 +260,7 @@
     else if (k === 'f' || k === 'F') {
       App.toggleFullscreen();
     } else if (k === 'm' || k === 'M') {
-      App.project.settings.sound = !App.project.settings.sound;
-      HW.audio.enabled = App.project.settings.sound;
+      HW.audio.setMuted(!HW.audio.muted);
     } else return;
     ev.preventDefault();
   });

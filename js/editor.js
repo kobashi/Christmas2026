@@ -28,13 +28,13 @@
     return type === 'item' ? App.scene().items : type === 'zone' ? L.zones : type === 'mask' ? L.masks : L.obstacles;
   };
   const COLOR_KEYS = ['color', 'rim', 'fill', 'light', 'vine', 'wall', 'ribbon'];
-  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ', wall: '壁の色（照らす色）', ribbon: 'リボンの色', depth: '奥行き・飛び出し量', period: '周期（秒）', cols: '列', rows: '行', width: '帯の幅', shade: '右の面の明るさ', speed: '速さ', motion: '動き（0:波 1:ランダム 2:波紋）' };
+  const PARAM_LABEL = { text: 'テキスト', color: '色', rim: '輪郭の色', fill: '塗りの色', light: '明かりの色', vine: 'つるの色', wave: '起伏', shape: '形（番号）', count: '数', mode: '電飾の点滅（0:ランダム 1:流れる 2:呼吸）', lights: '電飾（0:なし 1:あり）', length: 'ひもの長さ', wall: '壁の色（照らす色）', ribbon: 'リボンの色', depth: '奥行き・飛び出し量', period: '周期（秒）', cols: '列', rows: '行', width: '帯の幅', shade: '右の面の明るさ', speed: '速さ', motion: '動き（0:波 1:ランダム 2:波紋 3:BGMのメロディ）' };
 
   // ================= 初期化 =================
   E.init = function () {
     buildPalette();
     $('btnPlay').onclick = togglePlay;
-    $('btnReset').onclick = () => App.rebuild();
+    $('btnReset').onclick = () => App.restart();
     $('btnShow').onclick = () => App.enterShow(false);
     $('btnFs').onclick = () => App.toggleFullscreen();
     $('btnHideUI').onclick = () => App.toggleUI(false);
@@ -67,6 +67,7 @@
         id: uid(),
         name: 'シーン' + (App.project.scenes.length + 1),
         theme: 'snowtown',
+        music: HW.music.themeSong.snowtown,
         duration: 30,
         enabled: true,
         items: [],
@@ -107,7 +108,7 @@
     HW.audio.init();
     App.playing = !App.playing;
     App.stage.audible = App.playing;
-    App.rebuild();
+    App.restart();
     E.refresh({});
   }
 
@@ -781,6 +782,26 @@
     box.innerHTML = '';
     box.appendChild(field('名前', s, 'name', 'text', { rebuild: false }));
     box.appendChild(field('再生時間(秒)', s, 'duration', 'number', { min: 1, rebuild: false }));
+    const songs = HW.music.songs;
+    box.appendChild(
+      field('BGM', s, 'music', 'select', {
+        rebuild: false,
+        refreshAll: true,
+        options: [['', 'なし']].concat(Object.keys(songs).map((k) => [k, songs[k].label])),
+      })
+    );
+    if (songs[s.music]) {
+      const fit = HW.songDuration(s, App.project.settings);
+      box.appendChild(
+        el('div', { class: 'row' }, [
+          btn(`再生時間を曲に合わせる（${fit}秒）`, () => {
+            App.snapshot();
+            s.duration = fit;
+            App.changed({ all: true });
+          }),
+        ])
+      );
+    }
     box.appendChild(
       field('背景テーマ', s, 'theme', 'select', {
         options: Object.keys(HW.themes).map((k) => [k, HW.themes[k].label]),
@@ -847,8 +868,15 @@
     );
     box.appendChild(field('幅(px)', st, 'width', 'number', { min: 320, refreshAll: true, after: () => App.applySettings() }));
     box.appendChild(field('高さ(px)', st, 'height', 'number', { min: 240, refreshAll: true, after: () => App.applySettings() }));
-    box.appendChild(field('音量', st, 'volume', 'range', { min: 0, max: 1, step: 0.05, rebuild: false, after: (v) => HW.audio.setVolume(v) }));
-    box.appendChild(field('SE を鳴らす', st, 'sound', 'check', { rebuild: false, after: (v) => (HW.audio.enabled = v) }));
+    const snd = { rebuild: false, after: () => HW.audio.apply(st) };
+    const vol = Object.assign({ min: 0, max: 1, step: 0.05 }, snd);
+    box.appendChild(field('全体の音量', st, 'volume', 'range', vol));
+    box.appendChild(field('BGM を鳴らす', st, 'music', 'check', snd));
+    box.appendChild(field('BGM の音量', st, 'musicVolume', 'range', vol));
+    box.appendChild(field('SE を鳴らす', st, 'sound', 'check', snd));
+    box.appendChild(field('SE の音量', st, 'seVolume', 'range', vol));
+    box.appendChild(field('電飾を BGM の拍に合わせる', st, 'musicLights', 'check', snd));
+    box.appendChild(field('音を遅らせる（ミリ秒）', st, 'audioDelay', 'range', Object.assign({ min: 0, max: 500, step: 10 }, snd)));
     box.appendChild(field('環境音（風）', st, 'ambient', 'check', { rebuild: false, after: (v) => { HW.audio.init(); HW.audio.setAmbient(v); } }));
     box.appendChild(field('輪郭線（メリハリ）', st, 'outline', 'check', { rebuild: false }));
     box.appendChild(field('線の太さ', st, 'lineScale', 'range', { min: 0.5, max: 3, step: 0.1, rebuild: false }));

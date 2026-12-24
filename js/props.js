@@ -32,7 +32,14 @@
     ctx.restore();
   }
   // 電球の点滅パターン（mode 0:ランダム 1:流れる 2:全体で呼吸）
+  //  BGM が鳴っている間は、同じパターンのまま拍に合わせて切り替わる
   function blink(t, i, seed, mode) {
+    const b = HW.renderOpts && HW.renderOpts.beat;
+    if (b) {
+      if (mode === 1) return (((i - b.n) % 3) + 3) % 3 === 0 ? 1 : 0.3;
+      if (mode === 2) return 0.35 + 0.65 * Math.exp(-2.5 * b.f);
+      return hs(i * 1.3 + seed * 50 + b.n * 7.1) > 0.4 ? 1 - 0.3 * b.f : 0.2;
+    }
     if (mode === 1) return 0.5 + 0.5 * Math.sin(t * 5 - i * 0.7);
     if (mode === 2) return 0.55 + 0.45 * Math.sin(t * 2);
     return Math.sin(t * (1.5 + hs(i + seed * 50) * 2.5) + hs(i * 3 + seed) * 10) > -0.2 ? 1 : 0.2;

@@ -174,6 +174,24 @@
 
   const defs = {};
 
+  // 周期の中の位置 u が x を通過した瞬間に効果音を鳴らす
+  function cue(w, p, u, list) {
+    const prev = p._u;
+    p._u = u;
+    if (prev === undefined) return;
+    for (const [x, name, gain] of list) {
+      if (u >= prev ? prev < x && u >= x : prev < x || u >= x) w.sfx(p, name, { gain, pan: ((p.x / w.LW) * 2 - 1) * 0.8 });
+    }
+  }
+  const holeCycle = (p, t) => {
+    const period = Math.max(6, Number(P(p).period) || 12);
+    return { period, u: (t + p.seed * 3) % period };
+  };
+  const cubeCycle = (p, t) => {
+    const period = Math.max(6, Number(P(p).period) || 10);
+    return { period, u: (t + p.seed * 5) % period };
+  };
+
   // =====================================================================
   // 3D パネル（押し出し）: 壁のパネルが波のように飛び出す・へこむ
   // =====================================================================
@@ -199,13 +217,18 @@
       ctx.fillStyle = shade(wall, 0.5);
       ctx.fillRect(R.x, R.y, R.w, R.h);
       const cells = [];
+      // BGM が鳴っていないとき、動き 3 は波（0）と同じ
+      const lv = mode === 3 ? HW.music.levels(cols) : null;
       const gap = 5;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const cell = { x: R.x + (c * R.w) / cols + gap, y: R.y + (r * R.h) / rows + gap, w: R.w / cols - gap * 2, h: R.h / rows - gap * 2 };
           const k = r * cols + c;
           let z;
-          if (mode === 1) {
+          if (lv) {
+            // メロディの高さの列が、音が鳴るたびに下から飛び出す
+            z = depth * Math.max(0, Math.min(1, lv[c] * rows - (rows - 1 - r) * 0.8));
+          } else if (mode === 1) {
             // ランダムにぽこぽこ
             const ph = hs(k * 3.7 + p.seed * 9) * 20;
             z = depth * Math.pow(Math.max(0, Math.sin(t * (0.8 + hs(k) * 0.8) + ph)), 3);
@@ -236,6 +259,10 @@
     w: 320,
     h: 420,
     params: { wall: '#a89070', rim: '#ffd84a', depth: 130, period: 12 },
+    update(p, w) {
+      const { period, u } = holeCycle(p, p.t);
+      cue(w, p, u, [[1.5, 'stone', 0.7], [2.4, 'magic', 0.8], [period - 2, 'stone', 0.6], [period - 0.5, 'thud', 0.9]]);
+    },
     draw(ctx, p, t) {
       const V = view();
       if (!V) return;
@@ -244,9 +271,8 @@
       const f = faceAt(V, R.x + R.w / 2);
       const wall = pr.wall || '#a89070';
       const depth = Number(pr.depth) || 130;
-      const period = Math.max(6, Number(pr.period) || 12);
       // 開き具合（閉 → 開く → 開いたまま → 閉じる）
-      const u = (t + p.seed * 3) % period;
+      const { period, u } = holeCycle(p, t);
       const open = u < 1.5 ? 0 : u < 3 ? smooth((u - 1.5) / 1.5) : u < period - 2 ? 1 : u < period - 0.5 ? 1 - smooth((u - (period - 2)) / 1.5) : 0;
       const x0 = R.x;
       const y0 = R.y;
@@ -381,6 +407,10 @@
     w: 260,
     h: 260,
     params: { color: '#ff4646', ribbon: '#ffd84a', wall: '#a89070', period: 10 },
+    update(p, w) {
+      const { period, u } = cubeCycle(p, p.t);
+      cue(w, p, u, [[0.05, 'stone', 0.7], [1.5, 'pop', 0.6], [2.5, 'magic', 0.7], [period - 1.5, 'stone', 0.5], [period - 0.1, 'thud', 0.8]]);
+    },
     draw(ctx, p, t) {
       const V = view();
       if (!V) return;
@@ -388,8 +418,7 @@
       const R = region(this, p);
       const f = faceAt(V, p.x);
       const s = Math.min(R.w, R.h) * 0.62; // 箱の一辺
-      const period = Math.max(6, Number(pr.period) || 10);
-      const u = (t + p.seed * 5) % period;
+      const { period, u } = cubeCycle(p, t);
       const cx = p.x;
       const cy = R.y + R.h / 2;
       // 動き: 0-1.5 押し出し / 1.5-2.5 浮く / 〜period-2.5 回転 / 戻る

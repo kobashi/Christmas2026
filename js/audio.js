@@ -3,6 +3,7 @@
   const HW = window.HW;
   const { rand } = HW.util;
 
+  const MUSIC_GAIN = 2.2; // BGM の音量 1 のときの倍率（SE と釣り合う大きさにそろえる）
   const A = (HW.audio = {
     ctx: null,
     master: null,
@@ -13,6 +14,10 @@
     _voices: 0,
     _noise: null,
     _amb: null,
+    muted: false, // ショー中の一時的な消音（保存しない）
+    seVolume: 1,
+    musicVolume: 0.7,
+    delayMs: 0, // 映像の遅れに合わせて音全体を遅らせる
   });
 
   A.init = function () {
@@ -22,32 +27,76 @@
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    A.ctx = new AC();
-    A.master = A.ctx.createGain();
-    A.master.gain.value = A.volume;
+    A.build(new AC());
+    if (A.ambient) A.setAmbient(true);
+  };
+
+  // 音の経路:  SE ─┐
+  //           BGM → ダッキング（＋残響）─┴→ 全体音量 → コンプ → 遅延 → 出力
+  A.build = function (ctx) {
+    A.ctx = ctx;
+    A.master = ctx.createGain();
+    A.master.gain.value = A.muted ? 0 : A.volume;
     // 軽いコンプで音割れ防止
-    const comp = A.ctx.createDynamicsCompressor();
+    const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 4;
-    A.master.connect(comp).connect(A.ctx.destination);
+    A.delay = ctx.createDelay(1);
+    A.delay.delayTime.value = A.delayMs / 1000;
+    A.master.connect(comp).connect(A.delay).connect(ctx.destination);
+    A.se = ctx.createGain();
+    A.se.gain.value = A.seVolume;
+    A.se.connect(A.master);
+    A.music = ctx.createGain();
+    A.music.gain.value = A.musicVolume * MUSIC_GAIN;
+    A.duck = ctx.createGain();
+    A.music.connect(A.duck).connect(A.master);
     const len = A.ctx.sampleRate * 2;
     A._noise = A.ctx.createBuffer(1, len, A.ctx.sampleRate);
     const d = A._noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    if (A.ambient) A.setAmbient(true);
+    // BGM の残響（減衰するノイズ）
+    const n = Math.floor(ctx.sampleRate * 1.8);
+    const ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const b = ir.getChannelData(c);
+      for (let i = 0; i < n; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    }
+    const rev = ctx.createConvolver();
+    const wet = ctx.createGain();
+    rev.buffer = ir;
+    wet.gain.value = 0.3;
+    A.music.connect(rev).connect(wet).connect(A.duck);
   };
 
+  const ramp = (param, v) => param.setTargetAtTime(v, A.ctx.currentTime, 0.05);
   A.setVolume = function (v) {
     A.volume = v;
-    if (A.master) A.master.gain.setTargetAtTime(v, A.ctx.currentTime, 0.05);
+    if (A.ctx) ramp(A.master.gain, A.muted ? 0 : v);
+  };
+  A.setMuted = function (on) {
+    A.muted = on;
+    A.setVolume(A.volume);
+  };
+  // プロジェクト設定をまとめて反映
+  A.apply = function (st) {
+    A.enabled = st.sound;
+    A.seVolume = st.seVolume;
+    A.musicVolume = st.musicVolume;
+    A.delayMs = Math.max(0, Math.min(1000, Number(st.audioDelay) || 0));
+    A.setVolume(st.volume);
+    if (!A.ctx) return;
+    ramp(A.se.gain, A.seVolume);
+    ramp(A.music.gain, A.musicVolume * MUSIC_GAIN);
+    A.delay.delayTime.value = A.delayMs / 1000;
   };
 
   function out(pan) {
-    let node = A.master;
+    let node = A.se;
     if (pan !== undefined && A.ctx.createStereoPanner) {
       const p = A.ctx.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
-      p.connect(A.master);
+      p.connect(A.se);
       node = p;
     }
     return node;
@@ -85,6 +134,12 @@
     s.connect(f).connect(g).connect(dest);
     s.start(t0, Math.random());
     s.stop(t0 + dur + 0.05);
+  }
+
+  // 和音の効果音を、流れている曲の調に合わせる（ハ長調の周波数で渡す）
+  function triad(fs) {
+    const k = HW.music.key();
+    return fs.map((f, i) => f * k.ratio * (k.minor && i === 1 ? 0.944 : 1));
   }
 
   const SFX = {
@@ -174,7 +229,7 @@
       for (let i = 0; i < 4; i++) tone(d, 'triangle', 1800 + i * 400, 2400 + i * 400, t + i * 0.06, 0.12, 0.08);
     },
     chime(d, t) {
-      [523, 659, 784].forEach((f, i) => tone(d, 'sine', f, f, t + i * 0.12, 0.8, 0.15));
+      triad([523, 659, 784]).forEach((f, i) => tone(d, 'sine', f, f, t + i * 0.12, 0.8, 0.15));
     },
     // ---- クリスマス用 ----
     // ソリの鈴（シャンシャン）
@@ -209,7 +264,7 @@
     },
     // 天使の歌声（和音のパッド）
     choir(d, t) {
-      [523, 659, 784, 1047].forEach((f, i) => {
+      triad([523, 659, 784, 1047]).forEach((f, i) => {
         const o = tone(d, 'sine', f, f, t + i * 0.05, 2.2, 0.06, 0.4);
         const lfo = A.ctx.createOscillator();
         const lg = A.ctx.createGain();
@@ -256,10 +311,33 @@
     },
     // 遠くの教会の鐘
     bell(d, t) {
-      const f = 392;
+      const f = 392 * HW.music.key().ratio;
       [1, 2, 2.4, 3, 4.2].forEach((k, i) => tone(d, 'sine', f * k, f * k, t, 2.6 - i * 0.35, [0.25, 0.12, 0.08, 0.06, 0.04][i], 0.005));
     },
+    // ---- 3D 錯視用 ----
+    // 壁の石が動く（ゴゴゴ…）
+    stone(d, t) {
+      noise(d, 'lowpass', 260, 160, 1, t, 1.5, 0.9, 0.25);
+      noise(d, 'bandpass', 700, 500, 1.5, t, 1.4, 0.25, 0.2);
+      for (let i = 0; i < 9; i++) noise(d, 'bandpass', rand(350, 900), 300, 4, t + i * 0.15 + rand(0, 0.06), 0.09, 0.5);
+      tone(d, 'triangle', 75, 60, t, 1.5, 0.4, 0.2);
+    },
+    // 重い物がはまる（ドン）
+    thud(d, t) {
+      tone(d, 'sine', 150, 50, t, 0.35, 0.8, 0.005);
+      noise(d, 'lowpass', 900, 150, 0.8, t, 0.22, 0.7);
+    },
+    // 魔法の扉（駆け上がる鈴の和音）
+    magic(d, t) {
+      const c = triad([523, 659, 784]);
+      for (let i = 0; i < 9; i++) {
+        const f = c[i % 3] * Math.pow(2, Math.floor(i / 3));
+        tone(d, 'sine', f, f, t + i * 0.08, 1.1, 0.13, 0.005);
+      }
+    },
   };
+  // 鳴っている間 BGM を下げる効果音と、その秒数
+  const DUCK = { hohoho: 1, stone: 1.2, magic: 0.8 };
   A.names = Object.keys(SFX);
 
   // name: SFX 名, opts: { pan:-1..1, gain, cooldown }
@@ -282,6 +360,7 @@
       dest = g;
     }
     fn(dest, now + 0.01);
+    if (DUCK[name]) HW.music.duck(DUCK[name]);
   };
 
   // 環境音（風）: ゆっくり揺れるバンドパスノイズ
@@ -303,7 +382,7 @@
       lfo.connect(lg).connect(f.frequency);
       const g = A.ctx.createGain();
       g.gain.value = 0.06;
-      s.connect(f).connect(g).connect(A.master);
+      s.connect(f).connect(g).connect(A.se);
       s.start();
       lfo.start();
       A._amb = { s, lfo };

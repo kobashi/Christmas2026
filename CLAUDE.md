@@ -13,6 +13,7 @@
 |---|---|
 | `js/util.js` | 共通関数、色パレット `HW.C`、`HW.outline` / `HW.lw`（線の太さ倍率）/ `HW.glow` |
 | `js/audio.js` | WebAudio の SE 合成（鈴・ホッホッホー・天使の和音など） |
+| `js/music.js` | BGM の楽譜（文字列）・合成演奏・拍と音の高さ（`HW.music.beat()` / `levels()`）。`main.js` が毎フレーム `HW.music.sync()` を呼ぶ |
 | `js/physics.js` / `js/fsm.js` | 移動領域・障害物の当たり判定、ステートマシン |
 | `js/characters.js` | キャラ 10 種（空中 4・地上 6）。前半は共通ヘルパー（`S.turn` / `S.leap` / `S.travel` など） |
 | `js/props.js` | 小物と背景オブジェクト（`bg: true`、横に伸ばせるものは `stretch: true`） |
@@ -44,8 +45,14 @@
 - 3D 錯視オブジェクトは `world: true` で、ワールド座標で直接描く（stage が translate/scale しない）
 - 角をまたぐ矩形は `splitAtCorner` で面ごとに分けてから投影する
 
+### 音
+- BGM は著作権の切れた曲だけ。音源ファイルは使わず楽譜を合成演奏する
+- 音声の時計が基準。映像は `HW.renderOpts.beat`（曲が鳴っていなければ null）を見て動き、null でも従来どおり動くようにする
+- 点滅は 1 秒 3 回未満に抑える（曲の `pulse`）
+- 和音の SE は `triad()` で曲の調に合わせる
+
 ### データ
-- 保存データの形を変えたら `HW.PROJECT_VERSION` を上げ、`normalizeProject` に移行処理を書く（今は v4）
+- 保存データの形を変えたら `HW.PROJECT_VERSION` を上げ、`normalizeProject` に移行処理を書く（今は v5）
 - 設定は `defaultSettings()`、レイアウトは `defaultProject().layout` に既定値を置き、`normalizeProject` で古いデータに補う
 - 参考写真は縮小 JPEG の dataURL でプロジェクトに入る（書き出し JSON にも含まれる）。利用者の写真はリポジトリに入れない
 
@@ -62,6 +69,7 @@
 - [ ] 実寸の反映: 2 階の床の地上高、2 階床〜3 階上端の高さ、観覧地点（角からの距離・向き）。分かったら `HW.defaultView()` と初期データに入れる
 - [ ] 投影位置（向かいの建物 3 階）から撮った建物の写真をもとに、角の位置・窓のマスク・パネルの継ぎ目・3D 錯視の配置を実物に合わせる
 - [ ] 出力解像度とプロジェクター分割を MadMapper 側の構成に合わせる（キャプチャー方式で 16:9 縛りがあるかどうか）
+- [ ] 会場のスピーカーで BGM / SE の音量と「音を遅らせる」を合わせる
 - [ ] 実機（低輝度プロジェクター）での見え方確認と、色・線の太さの再調整
 
 ## 動作確認
@@ -72,6 +80,12 @@
 ```sh
 pip install playwright        # Chrome は CHROME 環境変数でパス指定（未指定なら playwright install chromium で入れたもの）
 python3 tools/smoke_test.py   # エラーがなければ "OK" と各シーンのスクリーンショット（/tmp/xm_scene*.jpg）
+```
+
+BGM を変えたら、楽譜の拍数と音量を検査する（引数にフォルダを渡すと WAV も書き出す）:
+
+```sh
+python3 tools/music_test.py
 ```
 
 数値の確認（例: 明るさ補正）をするときは、編集画面のガイド線（領域・分割ガイド・角の線）が画素に混ざるので、オフにしてから読むこと。

@@ -12,8 +12,13 @@
   HW.defaultSettings = () => ({
     width: 1920,
     height: 1080,
-    volume: 0.6,
-    sound: true,
+    volume: 0.6, // 全体の音量
+    sound: true, // SE
+    seVolume: 1,
+    music: true, // BGM
+    musicVolume: 0.7,
+    musicLights: true, // 電飾の点滅を BGM の拍に合わせる
+    audioDelay: 0, // 音を遅らせる量（ミリ秒）。キャプチャー〜投影で映像が遅れる分に合わせる
     ambient: false,
     outline: true,
     glow: 1,
@@ -33,7 +38,7 @@
     ref: { src: '', show: true, opacity: 0.5, corners: [[0, 0], [1, 0], [1, 1], [0, 1]] },
   });
 
-  HW.PROJECT_VERSION = 4;
+  HW.PROJECT_VERSION = 5;
 
   // 3D 錯視のサンプルシーン（建物の角＝x 860 付近を想定。角の位置は「建物合わせ」で変更）
   const illu = (type, x, y, scale = 1, params, sx) =>
@@ -60,7 +65,7 @@
       duration: 30,
       enabled: true,
       items: [
-        illu('illu_panels', 440, 900, 1, { wall: '#a89070', rim: '#fff0d0', cols: 4, rows: 3, depth: 70, motion: 0 }, 1.2),
+        illu('illu_panels', 440, 900, 1, { wall: '#a89070', rim: '#fff0d0', cols: 4, rows: 3, depth: 70, motion: 3 }, 1.2),
         illu('illu_hole', 1130, 860, 1, { wall: '#a89070', rim: '#ffd84a', depth: 130, period: 12 }),
         illu('illu_cube', 1500, 600, 0.9, { color: '#ff4646', ribbon: '#ffd84a', wall: '#a89070', period: 9 }),
         { id: uid(), kind: 'char', type: 'fairy', x: 900, y: 260, scale: 1, flip: false, speed: 1, sound: true },
@@ -176,8 +181,13 @@
     };
     p.scenes = p.scenes.concat(HW.illusionScenes());
     // 背景（月・地面・木・建物など）はテーマのプリセットから配置可能なオブジェクトとして入れる
-    return HW.normalizeProject(p);
+    HW.normalizeProject(p);
+    // 曲が途中で切れないよう、再生時間を曲の長さに合わせる
+    p.scenes.forEach((s) => (s.duration = HW.songDuration(s, p.settings)));
+    return p;
   };
+  // 曲がちょうど終わる再生時間（秒）。BGM がないシーンは今のまま
+  HW.songDuration = (s, st) => (HW.music.songs[s.music] ? Math.ceil(HW.music.length(s.music) + st.fade) : s.duration);
 
   // 欠けたフィールドを補完（古いデータや手書き JSON 対策）
   HW.normalizeProject = function (p) {
@@ -222,6 +232,11 @@
     if (p.version < 4) {
       const hasIllu = p.scenes.some((s) => (s.items || []).some((it) => HW.props[it.type] && HW.props[it.type].illusion));
       if (!hasIllu) p.scenes = p.scenes.concat(HW.illusionScenes());
+      p.version = 4;
+    }
+    // v4 → v5: BGM を追加。未設定のシーンには内容に合う曲を入れる（再生時間は変えない）
+    if (p.version < 5) {
+      p.scenes.forEach((s) => s.music === undefined && (s.music = HW.music.defaultFor(s)));
       p.version = HW.PROJECT_VERSION;
     }
     p.layout = p.layout || {};
@@ -239,6 +254,7 @@
       if (s.duration === undefined) s.duration = 30;
       if (s.enabled === undefined) s.enabled = true;
       if (!s.theme) s.theme = 'black';
+      if (s.music === undefined) s.music = '';
     });
     if (!p.scenes.length) p.scenes.push({ id: uid(), name: 'シーン1', theme: 'black', duration: 30, enabled: true, items: [] });
     return p;
