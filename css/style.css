@@ -82,3 +82,7 @@ body.show #editHint { display: none; }
 #layerList .layer:hover { background: #221a2f; }
 #layerList .layer.cur { background: #3a2160; }
 #layerList .layer.bg { color: #8fb6ff; }
+
+/* アダプティブ 3D 錯視のシミュレータ（?ar&sim） */
+#simView { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #05070f; z-index: 50; cursor: grab; touch-action: none; }
+#simUI { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 51; padding: 8px 16px; border-radius: 12px; background: rgba(0, 0, 0, .7); color: #fff; font: 14px system-ui, sans-serif; max-width: 92vw; }

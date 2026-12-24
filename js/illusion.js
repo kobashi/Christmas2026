@@ -37,6 +37,13 @@
     const th = (clamp(Number(v.angle), 1, 89) * Math.PI) / 180;
     const cx = Number(v.corner);
     const eye = LH - ((Number(v.eyeH) || 0) - (Number(v.baseH) || 0)) * ppm;
+    // スマホの位置が届いている間は、設定の観覧地点の代わりにその位置から見た絵にする
+    if (HW.ar && HW.ar.live && HW.ar.live() && HW.ar.eye) {
+      const [ex, ey, ez] = HW.ar.eye;
+      const k = HW.ar.PPM;
+      const fy = HW.venueGeom.f2 - ey * k;
+      return { cx, L: { fx: cx + ez * k, fy, D: Math.max(1, -ex) * k }, R: { fx: cx + ex * k, fy, D: Math.max(1, ez) * k }, LW, LH, ppm: k, eye: fy };
+    }
     return {
       cx,
       L: { fx: cx + R * Math.sin(th), fy: eye, D: R * Math.cos(th) },

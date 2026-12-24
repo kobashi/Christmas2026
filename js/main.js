@@ -187,6 +187,7 @@
       if (App.playing && App.stage.time >= App.scene().duration) App.restart(); // プレビューはシーン単体でループ
     }
     syncMusic();
+    HW.ar.tick(App.project.layout.view, dt);
     const ctx = App.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -200,6 +201,8 @@
     HW.mapping.applyFaceGain(ctx, st, App.project.layout, App.LW(), HW.LOGICAL_H);
     // マスク（投影しない範囲）は全ての描画の上に黒で重ねる
     HW.mapping.drawMasks(ctx, App.project.layout);
+    // スマホが位置を割り出すためのマーカー
+    if (App.stage.scene.markers) HW.ar.drawMarkers(ctx, (App.LW() - 1920) / 2);
     if (App.mode === 'show') {
       const a = fadeAlpha();
       if (a > 0) {
@@ -214,6 +217,7 @@
     } else if (HW.editor) {
       HW.editor.drawOverlay(ctx);
     }
+    if (HW.ar.sim.frame) HW.ar.sim.frame(now);
     requestAnimationFrame(frame);
   }
 
@@ -322,16 +326,24 @@
     App.canvas = document.getElementById('stage');
     App.ctx = App.canvas.getContext('2d');
     // ?story: 会場用の物語を、保存データに触れずに開く
-    const story = new URLSearchParams(location.search).has('story');
-    if (story) {
+    // ?ar: スマホの位置に合わせる立体の場面だけを出す（?ar&sim で PC 上のシミュレータ）
+    const q = new URLSearchParams(location.search);
+    if (q.has('story') || q.has('ar')) {
       HW.store.save = () => {};
       App.project = HW.applyVenue(HW.defaultProject());
+      if (q.has('ar')) {
+        App.project.scenes.forEach((s) => (s.enabled = false));
+        App.project.scenes.unshift(HW.ar.scene());
+      }
     } else App.project = HW.store.load();
     App.applySettings();
     App.rebuild();
     if (HW.editor) HW.editor.init();
-    const q = new URLSearchParams(location.search);
-    if (q.has('show')) {
+    if (q.has('sim')) {
+      App.project.settings.fullscreen = false;
+      HW.ar.sim.start(App.canvas);
+    } else if (q.has('ar') && HW.ar.relayUrl()) HW.ar.connect(HW.ar.relayUrl());
+    if (q.has('show') || q.has('sim')) {
       const n = parseInt(q.get('scene'), 10);
       if (!isNaN(n)) App.sceneIndex = Math.max(0, Math.min(App.project.scenes.length - 1, n - 1));
       App.enterShow(!isNaN(n));
